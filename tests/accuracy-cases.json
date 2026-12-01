@@ -1,0 +1,715 @@
+{
+ "source": "lichess AccuracyPercent.gameAccuracy, ported to Python independently of the C++ and TypeScript code",
+ "cases": [
+  {
+   "name": "one best move",
+   "reviews": [
+    {
+     "best_value": 0.3,
+     "played_value": 0.3,
+     "loss": 0.0
+    }
+   ],
+   "accuracy": 100.0,
+   "weighted": 100.0,
+   "harmonic": 100.0
+  },
+  {
+   "name": "noise below zero counts as best",
+   "reviews": [
+    {
+     "best_value": 0.25,
+     "played_value": 0.262,
+     "loss": -0.012
+    },
+    {
+     "best_value": 0.26,
+     "played_value": 0.272,
+     "loss": -0.012
+    },
+    {
+     "best_value": 0.27,
+     "played_value": 0.282,
+     "loss": -0.012
+    }
+   ],
+   "accuracy": 100.0,
+   "weighted": 99.99999999999999,
+   "harmonic": 100.0
+  },
+  {
+   "name": "one blunder among good moves",
+   "reviews": [
+    {
+     "best_value": 0.25,
+     "played_value": 0.24,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.255,
+     "played_value": 0.245,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.26,
+     "played_value": 0.25,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.265,
+     "played_value": 0.255,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.27,
+     "played_value": 0.26,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.275,
+     "played_value": 0.265,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.28,
+     "played_value": 0.27,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.285,
+     "played_value": 0.275,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.29,
+     "played_value": 0.28,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.295,
+     "played_value": 0.285,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.3,
+     "played_value": 0.29,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.305,
+     "played_value": 0.295,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.31,
+     "played_value": 0.11,
+     "loss": 0.2
+    },
+    {
+     "best_value": 0.315,
+     "played_value": 0.305,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.32,
+     "played_value": 0.31,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.325,
+     "played_value": 0.315,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.33,
+     "played_value": 0.32,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.335,
+     "played_value": 0.325,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.34,
+     "played_value": 0.33,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.345,
+     "played_value": 0.335,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.35,
+     "played_value": 0.34,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.355,
+     "played_value": 0.345,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.36,
+     "played_value": 0.35,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.365,
+     "played_value": 0.355,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.37,
+     "played_value": 0.36,
+     "loss": 0.01
+    }
+   ],
+   "accuracy": 93.00846712001024,
+   "weighted": 94.38049019934273,
+   "harmonic": 91.63644404067774
+  },
+  {
+   "name": "a swinging game, window of 8",
+   "reviews": [
+    {
+     "best_value": 0.5,
+     "played_value": 0.5,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.5569,
+     "played_value": 0.4969,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.6127,
+     "played_value": 0.4927,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.6662,
+     "played_value": 0.6362,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.7163,
+     "played_value": 0.6263,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.762,
+     "played_value": 0.762,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.8024,
+     "played_value": 0.7424,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.8366,
+     "played_value": 0.7166,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.8639,
+     "played_value": 0.8339,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.8839,
+     "played_value": 0.7939,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.896,
+     "played_value": 0.896,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.9,
+     "played_value": 0.84,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.8959,
+     "played_value": 0.7759,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.8837,
+     "played_value": 0.8537,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.8637,
+     "played_value": 0.7737,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.8363,
+     "played_value": 0.8363,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.8021,
+     "played_value": 0.7421,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.7616,
+     "played_value": 0.6416,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.7159,
+     "played_value": 0.6859,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.6658,
+     "played_value": 0.5758,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.6123,
+     "played_value": 0.6123,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.5564,
+     "played_value": 0.4964,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.4995,
+     "played_value": 0.3795,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.4426,
+     "played_value": 0.4126,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.3868,
+     "played_value": 0.2968,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.3333,
+     "played_value": 0.3333,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.2832,
+     "played_value": 0.2232,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.2376,
+     "played_value": 0.1176,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.1973,
+     "played_value": 0.1673,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.1631,
+     "played_value": 0.0731,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.1359,
+     "played_value": 0.1359,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.116,
+     "played_value": 0.056,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.104,
+     "played_value": -0.016,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.1,
+     "played_value": 0.07,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.1042,
+     "played_value": 0.0142,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.1164,
+     "played_value": 0.1164,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.1365,
+     "played_value": 0.0765,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.164,
+     "played_value": 0.044,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.1983,
+     "played_value": 0.1683,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.2387,
+     "played_value": 0.1487,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.2845,
+     "played_value": 0.2845,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.3347,
+     "played_value": 0.2747,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.3882,
+     "played_value": 0.2682,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.4441,
+     "played_value": 0.4141,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.501,
+     "played_value": 0.411,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.5579,
+     "played_value": 0.5579,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.6137,
+     "played_value": 0.5537,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.6671,
+     "played_value": 0.5471,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.7172,
+     "played_value": 0.6872,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.7628,
+     "played_value": 0.6728,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.8031,
+     "played_value": 0.8031,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.8371,
+     "played_value": 0.7771,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.8643,
+     "played_value": 0.7443,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.8841,
+     "played_value": 0.8541,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.8961,
+     "played_value": 0.8061,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.9,
+     "played_value": 0.9,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.8957,
+     "played_value": 0.8357,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.8834,
+     "played_value": 0.7634,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.8633,
+     "played_value": 0.8333,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.8358,
+     "played_value": 0.7458,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.8014,
+     "played_value": 0.8014,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.7609,
+     "played_value": 0.7009,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.7151,
+     "played_value": 0.5951,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.6648,
+     "played_value": 0.6348,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.6113,
+     "played_value": 0.5213,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.5554,
+     "played_value": 0.5554,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.4985,
+     "played_value": 0.4385,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.4415,
+     "played_value": 0.3215,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.3858,
+     "played_value": 0.3558,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.3324,
+     "played_value": 0.2424,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.2824,
+     "played_value": 0.2824,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.2368,
+     "played_value": 0.1768,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.1966,
+     "played_value": 0.0766,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.1626,
+     "played_value": 0.1326,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.1354,
+     "played_value": 0.0454,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.1157,
+     "played_value": 0.1157,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.1038,
+     "played_value": 0.0438,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.1,
+     "played_value": -0.02,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.1043,
+     "played_value": 0.0743,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.1167,
+     "played_value": 0.0267,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.1369,
+     "played_value": 0.1369,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.1645,
+     "played_value": 0.1045,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.1989,
+     "played_value": 0.0789,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.2395,
+     "played_value": 0.2095,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.2854,
+     "played_value": 0.1954,
+     "loss": 0.09
+    },
+    {
+     "best_value": 0.3356,
+     "played_value": 0.3356,
+     "loss": 0.0
+    },
+    {
+     "best_value": 0.3892,
+     "played_value": 0.3292,
+     "loss": 0.06
+    },
+    {
+     "best_value": 0.4451,
+     "played_value": 0.3251,
+     "loss": 0.12
+    },
+    {
+     "best_value": 0.502,
+     "played_value": 0.472,
+     "loss": 0.03
+    },
+    {
+     "best_value": 0.559,
+     "played_value": 0.469,
+     "loss": 0.09
+    }
+   ],
+   "accuracy": 77.08862222064118,
+   "weighted": 78.42632963319961,
+   "harmonic": 75.75091480808274
+  },
+  {
+   "name": "a lost game, losses that cannot matter",
+   "reviews": [
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    },
+    {
+     "best_value": 0.02,
+     "played_value": 0.01,
+     "loss": 0.01
+    }
+   ],
+   "accuracy": 96.60397651008962,
+   "weighted": 96.60397651008962,
+   "harmonic": 96.60397651008962
+  }
+ ]
+}

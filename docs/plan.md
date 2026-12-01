@@ -43,7 +43,7 @@ This does not depend on Colonist (below) and runs alongside stage A.
 | Step | Status | What |
 |---|---|---|
 | H | later | Human set H: games of people on catan-project, played with their consent, player names removed. Used to measure (calibration, setup review, move grades, the network), never to train. It will be small, tens of games rather than thousands, so its numbers will have wide intervals. |
-| 13 | done, but one part | The move review: each decision graded by the drop in win chances against the best move, judged on what the player knew, with the best move and a short reason, in the viewer (**release 4**, [move-review.md](move-review.md)). Grade thresholds are set on bot games first and checked on set H. Left: an accuracy score per player, once it is clear what measures strength (the mean loss alone may not). |
+| 13 | done | The move review: each decision graded by the drop in win chances against the best move, judged on what the player knew, with the best move and a short reason, in the viewer (**release 4**, [move-review.md](move-review.md)), and an accuracy score per player with lichess's formula, checked on games between bot levels ([accuracy.md](accuracy.md)). Grade thresholds and accuracy are set on bot games first and checked on set H. |
 | 14 | later | Self-play data from a league (the network, its older versions, the zoo); a policy and value network trained in PyTorch. |
 | 15 | later | Running the network in the browser: ONNX Runtime Web against our own inference in C++. |
 | 16 | later | One network with a policy and a value head; the network guides the search and the search gives it better targets. A new checkpoint must win an SPRT match against the last one and must not be worse on sets A, B, C and H. |

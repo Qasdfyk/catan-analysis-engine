@@ -3,8 +3,9 @@
 //   build/release/tools/catan_review [--seat N] RECORD.json...
 //       grades every decision of seat N (default: every seat) and prints, per
 //       player level ("hard" from a player named "hard 2"), the decisions,
-//       the grades and the mean loss; --out FILE writes one JSON line per
-//       decision
+//       the grades, the mean loss and the accuracy (accuracy.hpp: one number
+//       per player and game, here the mean over them with a 95% interval);
+//       --out FILE writes one JSON line per decision
 //
 //   build/release/tools/catan_review --golden golden-b.jsonl [--limit N]
 //       grades the decisions of the golden positions (set B, golden.hpp) the
@@ -14,6 +15,7 @@
 // Decisions run in parallel, one per thread; the output does not depend on
 // the number of threads.
 
+#include "catan/accuracy.hpp"
 #include "catan/elites.hpp"
 #include "catan/golden.hpp"
 #include "catan/record.hpp"
@@ -128,21 +130,34 @@ Job golden_job(const json& g, bool plant) {
 
 void print_summary(const std::vector<Job>& jobs, const cae::GradeThresholds& t) {
   std::map<std::string, std::vector<cae::MoveReview>> by_level;
-  std::map<std::string, std::map<std::string, int>> games;  // level -> game -> 1
+  // level -> player in a game -> their decisions in the order of the game
+  std::map<std::string, std::map<std::string, std::vector<cae::MoveReview>>> players;
   for (const Job& j : jobs) {
     by_level[j.level].push_back(j.review);
-    games[j.level][j.game + "#" + std::to_string(j.decision.seat)] = 1;
+    players[j.level][j.game + "#" + std::to_string(j.decision.seat)].push_back(j.review);
   }
-  std::printf("%-10s %8s %6s %6s %6s %6s %6s %6s %9s %11s %9s\n", "level", "players", "moves", "best", "good",
-              "inacc", "mist", "blund", "loss pp", "blund/game", "noise %");
+  std::printf("%-10s %8s %6s %6s %6s %6s %6s %6s %9s %11s %9s %9s\n", "level", "players", "moves", "best", "good",
+              "inacc", "mist", "blund", "loss pp", "blund/game", "noise %", "accuracy");
   for (const auto& [level, reviews] : by_level) {
     const cae::ReviewSummary s = cae::summarize(reviews);
     int noise = 0;
     for (const cae::MoveReview& r : reviews) noise += r.within_noise ? 1 : 0;
-    const auto n = static_cast<double>(games[level].size());
-    std::printf("%-10s %8zu %6d %6d %6d %6d %6d %6d %9.2f %11.2f %9.1f\n", level.c_str(), games[level].size(),
-                s.decisions, s.grades[0], s.grades[1], s.grades[2], s.grades[3], s.grades[4], 100 * s.mean_loss,
-                s.grades[4] / n, 100.0 * noise / std::max(1, s.decisions));
+    const auto n = static_cast<double>(players[level].size());
+    // Accuracy per player and game; their mean and its 95% interval.
+    std::vector<double> acc;
+    for (const auto& [player, theirs] : players[level]) {
+      if (const auto g = cae::game_accuracy(theirs)) acc.push_back(g->accuracy);
+    }
+    double mean = 0;
+    double var = 0;
+    for (const double a : acc) mean += a;
+    mean /= static_cast<double>(std::max<std::size_t>(1, acc.size()));
+    for (const double a : acc) var += (a - mean) * (a - mean);
+    const double half =
+        acc.size() > 1 ? 1.96 * std::sqrt(var / static_cast<double>(acc.size() - 1) / static_cast<double>(acc.size())) : 0;
+    std::printf("%-10s %8zu %6d %6d %6d %6d %6d %6d %9.2f %11.2f %9.1f %5.1f ± %.1f\n", level.c_str(),
+                players[level].size(), s.decisions, s.grades[0], s.grades[1], s.grades[2], s.grades[3], s.grades[4],
+                100 * s.mean_loss, s.grades[4] / n, 100.0 * noise / std::max(1, s.decisions), mean, half);
   }
   (void)t;
 }
@@ -309,6 +324,7 @@ int main(int argc, char** argv) {
       for (const Job& j : jobs) {
         json line = cae::review_json(j.review);
         line["why"] = cae::explain(j.decision, j.review);
+        line["accuracy"] = cae::move_accuracy(j.review.loss);
         line["game"] = j.game;
         line["level"] = j.level;
         if (!golden_path.empty()) {

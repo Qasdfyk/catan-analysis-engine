@@ -62,6 +62,7 @@ set_target_properties(catan PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Game records (JSON) on top of the rules.
 add_library(catan_record STATIC
+  src/accuracy.cpp
   src/elites.cpp
   src/expert.cpp
   src/golden.cpp
