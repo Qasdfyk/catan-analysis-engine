@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { gameAccuracy, moveAccuracy } from './accuracy';
+import { gameAccuracy, moveAccuracy, relativeLoss } from './accuracy';
 
 interface Case {
   name: string;
@@ -25,6 +25,12 @@ describe('accuracy', () => {
     expect(moveAccuracy(0.05)).toBeCloseTo(80.8, 1);
     expect(moveAccuracy(0.1)).toBeCloseTo(64.6, 1);
     expect(moveAccuracy(0.9)).toBe(0);
+  });
+
+  it('takes the loss relative to the chance the player had', () => {
+    expect(relativeLoss(0.3, 0.6)).toBeCloseTo(0.125, 12);
+    expect(relativeLoss(0.03, 0.06)).toBeCloseTo(0.125, 12);
+    expect(relativeLoss(0.004, 0.001)).toBeCloseTo(0.05, 12);
   });
 
   it('is null without decisions', () => {

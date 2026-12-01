@@ -1,12 +1,20 @@
 // Accuracy on the page: the page's copy of include/catan/accuracy.hpp
-// (lichess's accuracy over our move review). The reviews arrive one by one
+// (lichess's accuracy over our move review, with the loss relative to the
+// chance the player had). The reviews arrive one by one
 // from the workers, so the page folds them itself instead of asking the
 // engine; accuracy.test.ts checks this copy against the same cases as the
 // C++ (tests/accuracy-cases.json).
 
 import type { GradeRun, MoveReview } from './grades';
 
-/** The accuracy of one move from its loss in chance to win (0.05 = 5 pp). */
+/** The chance of a seat of four at the start, and the least chance a loss is relative to. */
+export const BASELINE = 0.25;
+export const FLOOR = 0.02;
+
+/** The loss relative to the chance the player had (accuracy.hpp). */
+export const relativeLoss = (loss: number, chance: number): number => (BASELINE * loss) / Math.max(chance, FLOOR);
+
+/** The accuracy of one move from its (relative) loss in chance to win (0.05 = 5 pp). */
 export function moveAccuracy(loss: number): number {
   const pp = 100 * loss;
   if (pp <= 0) return 100;
@@ -45,7 +53,7 @@ export function gameAccuracy(reviews: Pick<MoveReview, 'best_value' | 'played_va
   let weightTotal = 0;
   let inverseSum = 0;
   reviews.forEach((r, i) => {
-    const a = moveAccuracy(r.loss);
+    const a = moveAccuracy(relativeLoss(r.loss, r.best_value));
     weightedSum += a * w[i];
     weightTotal += w[i];
     inverseSum += 1 / Math.max(1, a);

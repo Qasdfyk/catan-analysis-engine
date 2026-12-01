@@ -2,13 +2,24 @@
 
 // Accuracy: how well a player played a game, as one number from 0 to 100,
 // the way lichess turns its analysis into "accuracy" (lila,
-// modules/analyse/src/main/AccuracyPercent.scala). Our move review
-// (review.hpp) gives what lichess's needs: for every decision, the chance to
-// win before it (after the best move) and how much of it the move played
-// gave away.
+// modules/analyse/src/main/AccuracyPercent.scala), with one change. Our move
+// review (review.hpp) gives what lichess's needs: for every decision, the
+// chance to win before it (after the best move) and how much of it the move
+// played gave away.
 //
-// A move: the loss in percentage points of chance to win goes through
-// lichess's curve (fitted there to "0 lost scores 100, 10 about 60, 40
+// The change: the loss is taken relative to the chance the player had,
+//
+//   relative loss = 0.25 * loss / max(chance, 0.02)
+//
+// so giving away half of one's chance costs 12.5 pp whether the chance was
+// 60% or 6%, the size of a loss at the start of a game of four. With the
+// loss in pp as it is, a player who falls behind early has little left to
+// lose and scores high for the rest of the game: on 40 games of easy,
+// medium, hard and expert bots the plain formula ranked hard last and gave
+// the winners a lower accuracy than the others (docs/accuracy.md).
+//
+// A move: the relative loss in percentage points goes through lichess's
+// curve (fitted there to "0 lost scores 100, 10 about 60, 40
 // about 20, 80 nothing"):
 //
 //   accuracy = 103.1668 * exp(-0.04354 * loss_pp) - 3.1669 + 1
@@ -16,8 +27,8 @@
 // clamped to [0, 100]; a loss of zero or less is 100. With the bonus: 5 pp
 // lost scores 80.8, 10 pp 64.6, 40 pp 15.9, 80 pp 1.0. The "+ 1" is lichess's
 // "uncertainty bonus (due to imperfect analysis)". Ours is noisier than
-// Stockfish's: the loss of a move within the noise is about 1.6 pp, which
-// costs it about 6 points (docs/move-review.md has the numbers).
+// Stockfish's, and a loss below zero (noise in the player's favour) scores
+// 100 while one above zero costs: moves graded best or good average about 99.
 //
 // A game: the mean of two means of the move accuracies, as lichess does:
 //   - weighted by volatility: each move weighs the standard deviation of the
@@ -41,7 +52,13 @@
 
 namespace cae {
 
-// The accuracy of one move from its loss in chance to win (0.05 = 5 pp).
+inline constexpr double kAccuracyBaseline = 0.25;  // the chance of a seat of four at the start
+inline constexpr double kAccuracyFloor = 0.02;     // chances below count as this
+
+// The loss relative to the chance the player had, both in chance to win.
+[[nodiscard]] double relative_loss(double loss, double chance) noexcept;
+
+// The accuracy of one move from its (relative) loss in chance to win (0.05 = 5 pp).
 [[nodiscard]] double move_accuracy(double loss) noexcept;
 
 struct GameAccuracy {

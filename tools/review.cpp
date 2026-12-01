@@ -324,7 +324,7 @@ int main(int argc, char** argv) {
       for (const Job& j : jobs) {
         json line = cae::review_json(j.review);
         line["why"] = cae::explain(j.decision, j.review);
-        line["accuracy"] = cae::move_accuracy(j.review.loss);
+        line["accuracy"] = cae::move_accuracy(cae::relative_loss(j.review.loss, j.review.best_value));
         line["game"] = j.game;
         line["level"] = j.level;
         if (!golden_path.empty()) {

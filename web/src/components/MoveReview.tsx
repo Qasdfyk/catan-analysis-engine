@@ -94,8 +94,8 @@ function Progress({ run }: { run: GradeRun }) {
 }
 
 /**
- * The player's accuracy: lichess's formula over the chance to win each move
- * gave away, 100 for a game of best moves. "So far" while grading.
+ * The player's accuracy: lichess's formula over the share of their chance to
+ * win each move gave away, 100 for a game of best moves. "So far" while grading.
  */
 function Accuracy({ run }: { run: GradeRun | null }) {
   const a = runAccuracy(run);
@@ -104,12 +104,12 @@ function Accuracy({ run }: { run: GradeRun | null }) {
   return (
     <div
       className="accuracy"
-      title={`Each move scores 100 when it loses nothing, about 81 at 5 pp lost, 65 at 10 pp; the game is the mean of a mean weighted by how much the game was swinging (${a.weighted.toFixed(1)}) and the harmonic mean, which one blunder pulls down hard (${a.harmonic.toFixed(1)}).`}
+      title={`Each move scores by the share of the player's chance to win it gave away, scaled to a seat of four at the start (25%): 100 when it loses nothing, about 81 when it gives away a fifth of the chance (5 pp of 25%), about 65 for two fifths. The game is the mean of a mean weighted by how much the game was swinging (${a.weighted.toFixed(1)}) and the harmonic mean, which one blunder pulls down hard (${a.harmonic.toFixed(1)}).`}
     >
       <span className="accuracy-value">{a.accuracy.toFixed(1)}</span>
       <span className="accuracy-label">
         accuracy{done ? '' : ' so far'}
-        <span className="muted small"> · lichess's formula, {a.decisions} decisions</span>
+        <span className="muted small"> · lichess's formula on the share of the chance lost, {a.decisions} decisions</span>
       </span>
     </div>
   );

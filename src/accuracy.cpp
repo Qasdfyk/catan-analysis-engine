@@ -14,6 +14,10 @@ double move_accuracy(double loss) noexcept {
   return std::clamp(raw + 1, 0.0, 100.0);
 }
 
+double relative_loss(double loss, double chance) noexcept {
+  return kAccuracyBaseline * loss / std::max(chance, kAccuracyFloor);
+}
+
 namespace {
 
 // Population standard deviation, as lichess's Maths.standardDeviation.
@@ -54,7 +58,7 @@ std::optional<GameAccuracy> game_accuracy(std::span<const MoveReview> reviews) {
   double weight_total = 0;
   double inverse_sum = 0;
   for (std::size_t i = 0; i < n; ++i) {
-    const double a = move_accuracy(reviews[i].loss);
+    const double a = move_accuracy(relative_loss(reviews[i].loss, reviews[i].best_value));
     weighted_sum += a * weights[i];
     weight_total += weights[i];
     inverse_sum += 1 / std::max(1.0, a);

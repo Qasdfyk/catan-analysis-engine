@@ -1,5 +1,6 @@
-// Accuracy: lichess's curve for one move, and the game accuracy against
-// cases worked out by an independent Python port of lichess's code
+// Accuracy: lichess's curve for one move, the loss relative to the chance,
+// and the game accuracy against cases worked out by an independent Python
+// port of lichess's code (tests/accuracy_cases.py)
 // (tests/accuracy-cases.json; web/src/accuracy.test.ts checks the
 // page's copy against the same cases).
 
@@ -28,6 +29,16 @@ TEST(Accuracy, MoveCurve) {
   EXPECT_DOUBLE_EQ(move_accuracy(0.90), 0);
   // Falls as the loss grows, until it reaches 0 (at about 84 pp).
   for (double loss = 0.001; loss < 0.8; loss += 0.01) EXPECT_GT(move_accuracy(loss), move_accuracy(loss + 0.01));
+}
+
+TEST(Accuracy, LossRelativeToTheChance) {
+  // Half of one's chance costs the same at 60% and at 6%: 12.5 pp.
+  EXPECT_DOUBLE_EQ(relative_loss(0.30, 0.60), 0.125);
+  EXPECT_DOUBLE_EQ(relative_loss(0.03, 0.06), 0.125);
+  // At the start of a game of four the loss is what it is.
+  EXPECT_DOUBLE_EQ(relative_loss(0.05, 0.25), 0.05);
+  // Below the floor the chance counts as 2%.
+  EXPECT_DOUBLE_EQ(relative_loss(0.004, 0.001), 0.05);
 }
 
 TEST(Accuracy, NoDecisions) { EXPECT_FALSE(game_accuracy({}).has_value()); }
@@ -70,7 +81,8 @@ TEST(Accuracy, HarmonicMeanPunishesOneBlunder) {
   const auto a = game_accuracy(clean);
   const auto b = game_accuracy(blunder);
   ASSERT_TRUE(a && b);
-  const double plain_drop = (move_accuracy(0.01) - move_accuracy(0.30)) / 20;
+  const double plain_drop =
+      (move_accuracy(relative_loss(0.01, 0.3)) - move_accuracy(relative_loss(0.30, 0.3))) / 20;
   EXPECT_GT(a->harmonic - b->harmonic, plain_drop);
 }
 
