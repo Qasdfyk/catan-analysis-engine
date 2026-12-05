@@ -37,12 +37,33 @@ A second, smaller difference: lichess's series is the whole game, both colours, 
 
 ## Checked on games between bot levels (validation E)
 
-TODO numbers
+A score of strength should order bot levels as their results do (expert wins most, then hard; easy and medium rarely win) and should be higher for winners. Two sets of 40 games, each with one easy, medium, hard and expert at the table, the seats rotating: `records/levels` (seed 1) and `records/levels2` (seed 7, catan-project's `benchmarks/results/tournament_levels2.txt`: expert won 57.5%, hard 37.5%). The formula was chosen on set 1. Set 2 was played before the choice and reviewed after it, with the formula frozen, so it is the honest check. Numbers from `tools/accuracy_validate.py` over `catan_review --out`; ± is a 95% interval over the 40 players of a level.
+
+| | set 1, lichess as is | set 1, relative loss | **set 2, relative loss** | set 2, lichess as is |
+|---|---|---|---|---|
+| easy | 93.8 ± 1.9 | 91.0 ± 1.6 | **90.1 ± 1.8** | 93.1 ± 2.2 |
+| medium | 92.9 ± 1.7 | 92.8 ± 1.4 | **91.7 ± 1.4** | 93.1 ± 1.6 |
+| hard | 89.1 ± 3.3 | 92.7 ± 1.4 | **94.5 ± 1.4** | 90.8 ± 2.8 |
+| expert | 96.2 ± 0.8 | 96.7 ± 1.2 | **96.6 ± 0.8** | 95.2 ± 1.2 |
+| winners / others | 91.9 / 93.4 | 96.4 / 92.3 | **97.2 / 91.9** | 93.6 / 92.9 |
+| correlation with final VP | −0.32 | +0.21 | **+0.40** | −0.15 |
+| winner most accurate at the table | 9/40 | 21/40 | **29/40** | 8/40 |
+
+Within a game, how often the stronger level scored higher (set 2, relative loss): expert above medium 37/40, above easy 34/40, above hard 24/40; hard above medium 30/40, above easy 28/40; medium above easy 22/40.
+
+What it shows:
+
+- **Lichess as is fails on both sets.** Hard is lowest, and a higher score goes with fewer points. A player who falls out of the game early has a few percent left and cannot lose more than that, so they look accurate; the leader keeps making decisions worth many points of chance.
+- **The relative loss holds on set 2.** The order is easy < medium < hard < expert, the same as the win rates, and on set 2 hard is clearly above medium (it was level on set 1). Winners score higher than the rest, and the winner is the most accurate player at the table in 29 games of 40.
+- **What it cannot tell apart:** expert above hard is only 24/40 on set 2 (31/40 on set 1), and medium above easy 22/40. Neighbouring levels are close in one game; the score separates them over many.
+- **Part of the winners' lead is built in.** A winner's chance is high, so the same loss in pp is a smaller share of it. The correlation with final points is partly "you were winning", not only "you played well". The order of the levels, whose strength is fixed before the game, is the cleaner evidence.
+
+The three variants tried on set 1 (`records/accuracy-wip/variants.py`, outside the repo): lichess on the contested moves only (chance 5–95%) still put hard lowest (correlation −0.15); a share of best and good grades put hard lowest too; the relative loss was the only one with the levels in order.
 
 ## What it does not tell
 
 - **Not comparable with chess.** The curve is lichess's, but the losses are shares of a chance in a game of four. A Catan 90 and a chess 90 are different things.
-- **Chosen after seeing the data.** The relative loss was the best of three variants tried on the first set of level games, so the first set flatters it. The second set, played afterwards with another seed, is the honest check.
+- **Chosen after seeing the data.** The relative loss was the best of three variants tried on the first set of level games, so the first set flatters it. The second set, reviewed with the formula frozen, confirms it (above), but both sets are bots of four fixed levels.
 - **Noise.** A loss below zero (noise in the player's favour) scores 100 and one above zero costs, so noise lowers the score a little: moves graded best or good average about 99, not 100.
 - **The floor is a choice.** 2% is round, not fitted. A move made at 1% that gives away the rest counts as 0.25 × 1/2 = 12.5 pp, the same as halving a fair chance.
 - **Bots, not people.** Everything above is measured on bots. Set H (games of people, with their consent) checks it; its numbers are published only from 50 games on, because over fewer the means would reveal single games.
@@ -51,6 +72,7 @@ TODO numbers
 
 ```bash
 build/release/tools/catan_review --threads 16 --out levels.jsonl ~/dev/catan/records/levels/*.json
+python3 tools/accuracy_validate.py levels.jsonl ~/dev/catan/records/levels
 ```
 
 The summary has an "accuracy" column: the mean over the players of each level, one value per player and game, with a 95% interval. `--out` adds the accuracy of each move to its line.
