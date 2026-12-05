@@ -1,4 +1,5 @@
 add_executable(catan_tests
+  accuracy_test.cpp
   arena_test.cpp
   belief_test.cpp
   bits_test.cpp

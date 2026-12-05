@@ -418,6 +418,9 @@ label.check { display: inline-flex; align-items: center; gap: 6px; margin-top: 8
 .grade-mark.mistake { background: #f0883e; }
 .grade-mark.blunder { background: var(--danger); color: #fff; }
 .move-review h3 { display: flex; align-items: center; gap: 8px; }
+.accuracy { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 2px; }
+.accuracy-value { font-family: var(--mono); font-size: 30px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--gold); }
+.accuracy-label { font-size: 14px; }
 .grade-counts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 12px; font-size: 13px; color: var(--muted); }
 .grade-count .grade-mark { margin-left: 0; }
 .move-card { border: 1px solid var(--line-2); border-left: 4px solid var(--green); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); }

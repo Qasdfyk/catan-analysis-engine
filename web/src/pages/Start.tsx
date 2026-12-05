@@ -82,7 +82,7 @@ const ROADMAP = [
   { done: true, title: 'Bots and search', text: "A zoo of bot styles, an SPRT arena, and an ISMCTS bot that sees only its own cards, now the game's expert level" },
   { done: true, title: 'Review after the game', text: 'Finish a game on catan-project, click "Review this game", and the review opens here' },
   { done: true, title: 'Move review', text: 'Every decision graded against the best move, judged only on what the player could see, with a short why' },
-  { done: false, title: 'How strong a player is', text: 'An accuracy score from the grades, checked on games of people' },
+  { done: true, title: 'How strong a player is', text: 'An accuracy score from the grades: lichess\'s formula with the loss relative to the player\'s chance, checked on bot levels; games of people next' },
   { done: false, title: 'Value network', text: 'A learned evaluation of positions, trained on self-play only' },
   { done: false, title: 'Colonist games', text: "Only with Colonist's written permission, which its Terms require" },
 ];

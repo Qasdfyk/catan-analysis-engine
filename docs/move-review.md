@@ -122,7 +122,7 @@ A player's grades are kept while the page stays on the game, so switching "Revie
 
 The start page shows the example game's grades computed ahead (`web/scripts/review-example.mjs`). They are not Alice's, who had lost the game early and made few decisions after the setup, but Boole's, the bot that lost by a point: the more interesting review to show.
 
-No accuracy score yet: whether the mean loss measures how well someone plays is the open question of the next step.
+Above the grades the panel shows the player's accuracy, lichess's formula over the same losses: see [accuracy.md](accuracy.md).
 
 ## What this does not tell
 

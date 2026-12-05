@@ -1,7 +1,7 @@
 // The move review on the page: the grade of the move at the shown position
 // with the best move and "why", the count of grades, the moves that lost
-// the most, and the best move marked on the board. Numbers come from
-// grades.ts, words from why.ts.
+// the most, the player's accuracy, and the best move marked on the board.
+// Numbers come from grades.ts and accuracy.ts, words from why.ts.
 
 import { getEdgeEndpoints, getVertexCoords, HEX_SIZE, hexToPixel } from '@platform/utils/hexLayout';
 import { PLAYER_COLORS } from '@platform/utils/labels';
@@ -20,6 +20,7 @@ import {
 } from '../grades';
 import type { Topology } from '../types';
 import { position } from '../view';
+import { runAccuracy } from '../accuracy';
 import { actionText, whyText, type Names } from '../why';
 import { fmt } from './Charts';
 import { seatName } from './GamePanels';
@@ -92,6 +93,28 @@ function Progress({ run }: { run: GradeRun }) {
   );
 }
 
+/**
+ * The player's accuracy: lichess's formula over the share of their chance to
+ * win each move gave away, 100 for a game of best moves. "So far" while grading.
+ */
+function Accuracy({ run }: { run: GradeRun | null }) {
+  const a = runAccuracy(run);
+  if (!run || !a) return null;
+  const done = run.reviews.filter(Boolean).length === run.decisions.length;
+  return (
+    <div
+      className="accuracy"
+      title={`Each move scores by the share of the player's chance to win it gave away, scaled to a seat of four at the start (25%): 100 when it loses nothing, about 81 when it gives away a fifth of the chance (5 pp of 25%), about 65 for two fifths. The game is the mean of a mean weighted by how much the game was swinging (${a.weighted.toFixed(1)}) and the harmonic mean, which one blunder pulls down hard (${a.harmonic.toFixed(1)}).`}
+    >
+      <span className="accuracy-value">{a.accuracy.toFixed(1)}</span>
+      <span className="accuracy-label">
+        accuracy{done ? '' : ' so far'}
+        <span className="muted small"> · lichess's formula on the share of the chance lost, {a.decisions} decisions</span>
+      </span>
+    </div>
+  );
+}
+
 function Current({ review, made, names }: { review: MoveReview; made: boolean; names: Names }) {
   const g = shown(review.grade);
   const why = whyText(review, names);
@@ -158,6 +181,7 @@ export function MoveReviewPanel({
         {run ? <Progress run={run} /> : <span className="muted small">starting the engine…</span>}
       </div>
       {run?.error && <p className="message error small">The move review failed: {run.error}</p>}
+      <Accuracy run={run} />
       <div className="grade-counts">
         {SHOWN_GRADES.map((g) => (
           <span key={g} className={`grade-count ${g}`}>
@@ -215,6 +239,7 @@ export function KeyMoves({ run, names, onSeek, count = 3 }: { run: GradeRun; nam
         </h3>
         <Progress run={run} />
       </div>
+      <Accuracy run={run} />
       <div className="grade-counts">
         {SHOWN_GRADES.map((g) => (
           <span key={g} className={`grade-count ${g}`}>
