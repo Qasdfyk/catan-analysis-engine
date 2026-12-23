@@ -159,7 +159,7 @@ export function LuckPanel({ run, players, focus }: Omit<Props, 'stateCount' | 'p
     return (
       <div className="panel chart-panel">
         <div className="chart-head">
-          <h3>Luck or decisions?</h3>
+          <h3>Dice or moves?</h3>
         </div>
         <p className="muted small">Waiting for the first pass over the whole game…</p>
       </div>
@@ -189,13 +189,13 @@ export function LuckPanel({ run, players, focus }: Omit<Props, 'stateCount' | 'p
   return (
     <div className="panel chart-panel">
       <div className="chart-head">
-        <h3>Luck or decisions?</h3>
+        <h3>Dice or moves?</h3>
         <span className="muted small">points of winning chance</span>
       </div>
       <div className="split">
         <span />
         <span className="muted small">dice</span>
-        <span className="muted small">decisions</span>
+        <span className="muted small">moves</span>
         <span className="muted small split-num">start → end</span>
         {/* The player the review is for first; the others are the context. */}
         {[focus, ...players.map((_, seat) => seat).filter((seat) => seat !== focus)].map((seat) => (
@@ -208,7 +208,7 @@ export function LuckPanel({ run, players, focus }: Omit<Props, 'stateCount' | 'p
               {bar(s.luck[seat], 'luck', err?.[seat])}
               <span className="mono small">{pp(s.luck[seat])}</span>
             </div>
-            <div title={`decisions: ${pp(s.decisions[seat])} pp`}>
+            <div title={`moves: ${pp(s.decisions[seat])} pp`}>
               {bar(s.decisions[seat], 'decision', err?.[seat])}
               <span className="mono small">{pp(s.decisions[seat])}</span>
             </div>
@@ -219,8 +219,8 @@ export function LuckPanel({ run, players, focus }: Omit<Props, 'stateCount' | 'p
         ))}
       </div>
       <p className="muted small chart-note">
-        How much each player's chance to win moved with the rolls, and how much with everything in between. The thin lines are
-        95% intervals: it is a rough guide, not a verdict.
+        How much each player's chance to win moved with the rolls, and how much with the moves between them, everyone's included.
+        The thin lines are 95% intervals.
       </p>
     </div>
   );

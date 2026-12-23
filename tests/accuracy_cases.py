@@ -5,8 +5,7 @@
 #
 #   python3 tests/accuracy_cases.py > tests/accuracy-cases.json
 #
-# tests/accuracy_test.cpp and web/src/accuracy.test.ts check both copies of
-# accuracy (include/catan/accuracy.hpp, web/src/accuracy.ts) against it.
+# tests/accuracy_test.cpp checks include/catan/accuracy.hpp against it.
 import json, math
 def acc(before, after):
     if after >= before: return 100.0

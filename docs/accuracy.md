@@ -1,6 +1,8 @@
 # Accuracy: one number per player and game
 
-The move review ([move-review.md](move-review.md)) grades each decision by the chance to win it gave away. Accuracy folds those losses into one score from 0 to 100 per player and game, with lichess's formula and two changes: the loss is taken relative to the chance the player had, and decisions made with no chance left do not count. Lichess's formula as it is failed the check on games between bot levels (below). Lichess's code ([AccuracyPercent.scala](https://github.com/lichess-org/lila/blob/master/modules/analyse/src/main/AccuracyPercent.scala), explained on [lichess.org/page/accuracy](https://lichess.org/page/accuracy)) is public. Ours: `include/catan/accuracy.hpp`, `src/accuracy.cpp`, and the page's copy `web/src/accuracy.ts`.
+The move review ([move-review.md](move-review.md)) grades each decision by the chance to win it gave away. Accuracy folds those losses into one score from 0 to 100 per player and game, with lichess's formula and two changes: the loss is taken relative to the chance the player had, and decisions made with no chance left do not count. Lichess's formula as it is failed the check on games between bot levels (below). Lichess's code ([AccuracyPercent.scala](https://github.com/lichess-org/lila/blob/master/modules/analyse/src/main/AccuracyPercent.scala), explained on [lichess.org/page/accuracy](https://lichess.org/page/accuracy)) is public. Ours: `include/catan/accuracy.hpp` and `src/accuracy.cpp`.
+
+**The page does not show it.** Losses are shares of a chance and most of some 70 decisions are easy, so a player who lost the game by three mistakes still scored 99, which nobody believes. The review page gives the counts instead ("65 of 75 good decisions"). The score stays a measuring tool: it orders bot levels by strength, as shown below.
 
 ## Why lichess's formula
 
@@ -16,7 +18,7 @@ relative loss = 0.25 * loss / chance
 
 Giving away half of one's chance costs 12.5 pp whether the chance was 60% or 6%: the size of that loss at the start of a game of four, where every seat has 25%. Lichess does not need this: its win percentage comes from an engine evaluation through a logistic curve, so a lost or won position already moves little. Our chances are measured directly, and a player who has fallen to 5% simply has 5 pp left to lose.
 
-**No decisions without a chance.** A decision made with less than a 2% chance to win is left out: whatever a player who is out of the game does costs nothing. This came from a real screen. A test script that clicks at random put its settlements on two poor corners, was at 0% before the first roll and lost 2 to 10. The review gave it an accuracy of 100, for twenty-four perfect moves in a lost game. It now gets 36.
+**No decisions without a chance.** A decision made with less than a 2% chance to win is left out: whatever a player who is out of the game does costs nothing. This came from a real screen. A test script that clicks at random put its settlements on two poor corners, was at 0% before the first roll and lost 2 to 10. The review gave it an accuracy of 100, for twenty-four perfect moves in a lost game. With the rule it got 36.
 
 **A move.** The relative loss in percentage points goes through lichess's curve:
 
@@ -35,7 +37,7 @@ A second, smaller difference: lichess's series is the whole game, both colours, 
 
 ## Testing
 
-`tests/accuracy_cases.py` is an independent port of lichess's Scala (`AccuracyPercent.gameAccuracy` and scalalib's `Maths`) to Python, written from the Scala and not from our code, plus the relative loss. It writes `tests/accuracy-cases.json`, seven games with their expected accuracy, weighted and harmonic means. `tests/accuracy_test.cpp` and `web/src/accuracy.test.ts` check both copies against it to 1e-9, so the C++ and the page cannot drift apart. The page has its own copy because the reviews arrive one by one from Web Workers and the page updates the score "so far" after each.
+`tests/accuracy_cases.py` is an independent port of lichess's Scala (`AccuracyPercent.gameAccuracy` and scalalib's `Maths`) to Python, written from the Scala and not from our code, plus the relative loss. It writes `tests/accuracy-cases.json`, seven games with their expected accuracy, weighted and harmonic means. `tests/accuracy_test.cpp` checks the C++ against it to 1e-9.
 
 ## Checked on games between bot levels (validation E)
 

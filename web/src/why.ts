@@ -2,9 +2,13 @@
 // "pips" being the dots under a number (how many of 36 rolls give it),
 // and "why" from the facts the engine found (explain() in review.hpp).
 //
-// The engine picks the reason; this file only says it. Each template states
-// what the two moves do, never more: the grade itself comes from the
-// playouts, and a template must not claim what they did not measure.
+// The engine picks the reason; this file says it, in one breath, or says
+// nothing: a reason a player could not use ("0.8 settlements on average
+// instead of 0.9") is left out, and the grade stands on its own. Each
+// template states what the two moves do, never more: the grade itself comes
+// from the playouts, and a template must not claim what they did not measure.
+//
+// "It" in a reason is the better move, which the page names just above.
 
 import type { ActionJson, MoveReview, Why } from './grades';
 import { RESOURCES, type BoardInfo, type RecordPlayer, type Topology } from './types';
@@ -39,9 +43,10 @@ const withPerson = (text: string): string =>
  */
 function toThirdPerson(text: string, who: string): string {
   return text
-    .replace(/\b[Yy]ou (end|have|hold)\b/g, (_, verb: string) => `${who} ${verb === 'have' ? 'has' : `${verb}s`}`)
+    .replace(/\b[Yy]ou (finish|end|have|hold)\b/g, (_, verb: string) => `${who} ${verb === 'have' ? 'has' : verb === 'finish' ? 'finishes' : `${verb}s`}`)
     .replace(/\b[Yy]ou\b/g, who)
     .replace(/\byours\b/g, 'theirs')
+    .replace(/\bYours\b/g, 'Theirs')
     .replace(/\bYour\b/g, 'Their')
     .replace(/\byour\b/g, 'their');
 }
@@ -64,8 +69,13 @@ function cards(counts: number[] | undefined): string {
   return parts.length > 0 ? parts.join(' and ') : 'nothing';
 }
 
-/** A move as a phrase that fits "Best: …" and "You played …". */
-export const actionText = (a: ActionJson, n: Names): string => withPerson(phrase(a, n)).replace(/^You/, 'you');
+/**
+ * A move as a phrase that fits "Better: …" and "You played …". A road has no
+ * name a player would know, so it is "a road", or "another road" next to the
+ * road in `than`; the board shows which.
+ */
+export const actionText = (a: ActionJson, n: Names, than?: ActionJson): string =>
+  a.kind === 'build_road' && than?.kind === 'build_road' ? 'another road' : withPerson(phrase(a, n)).replace(/^You/, 'you');
 
 function phrase(a: ActionJson, n: Names): string {
   const t = a.target ?? -1;
@@ -74,10 +84,8 @@ function phrase(a: ActionJson, n: Names): string {
       return `a settlement on ${cornerText(n, t)}`;
     case 'upgrade_city':
       return `a city on ${cornerText(n, t)}`;
-    case 'build_road': {
-      const ends = n.topo.edges[t]?.nodes;
-      return ends ? `a road ${cornerText(n, ends[0])} – ${cornerText(n, ends[1])}` : 'a road';
-    }
+    case 'build_road':
+      return 'a road';
     case 'move_robber':
       return `the robber on ${hexText(n, t)}`;
     case 'steal':
@@ -112,50 +120,54 @@ function phrase(a: ActionJson, n: Names): string {
 }
 
 const pct = (x: number) => `${Math.round(100 * x)}%`;
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`);
+const all = (xs: number[]) => (xs.length < 2 ? `${xs[0] ?? ''}` : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const article = (x: string) => (x === 'city' || x === 'settlement' || x === 'road' || x === 'development card' ? `a ${x}` : x);
 const sum = (xs: number[], skip: number) => xs.reduce((a, x, i) => (i === skip ? a : a + x), 0);
 
-/** What the playouts measured, as one sentence; "" when no one thing stands out. */
+/** The least a measured difference must be to say something to a player; smaller ones are true but no reason. */
+const WORTH_SAYING = { award: 0.1, pieces: 0.3, rival: 0.05 } as const;
+
+/** One pip more is no reason for a mistake; neither is a corner that hardly ever pays. */
+const PIPS_MORE = 2;
+const PIPS_CORNER = 5;
+
+/** What the playouts measured, as one sentence; "" when nothing is big enough to call a reason. */
 function measuredText(why: Why, n: Names): string {
-  const parts: string[] = [];
   if (why.shift) {
     const { source, best, played } = why.shift;
-    if (source === 'longest_road' || source === 'largest_army') {
-      const award = source === 'longest_road' ? 'Longest Road' : 'Largest Army';
-      parts.push(`You end up with the ${award} in ${pct(played)} of the playouts instead of ${pct(best)}`);
-    } else {
-      const what = { settlements: 'settlements', cities: 'cities', victory_cards: 'victory point cards' }[source];
-      parts.push(`You end up with ${played.toFixed(1)} ${what} on average instead of ${best.toFixed(1)}`);
+    const award = source === 'longest_road' ? 'Longest Road' : source === 'largest_army' ? 'Largest Army' : null;
+    if (award && best - played >= WORTH_SAYING.award) {
+      return `After your move you finish with the ${award} ${pct(played)} of the time instead of ${pct(best)}.`;
+    }
+    if (!award && best - played >= WORTH_SAYING.pieces) {
+      const what = source === 'victory_cards' ? 'victory point cards' : source;
+      return `After your move you finish with fewer ${what}: ${played.toFixed(1)} on average instead of ${best.toFixed(1)}.`;
     }
   }
-  if (why.rival && (!why.shift || why.kind === 'later')) {
+  if (why.rival && why.rival.played - why.rival.best >= WORTH_SAYING.rival) {
     const { seat, best, played } = why.rival;
-    const wins = `${name(n, seat)} wins ${pct(played)}`;
-    parts.push(parts.length > 0 ? `and ${wins} of the playouts instead of ${pct(best)}` : `${capital(wins)} of the playouts instead of ${pct(best)}`);
+    return `Your move helps ${name(n, seat)} most: ${name(n, seat)} wins ${pct(played)} of the time instead of ${pct(best)}.`;
   }
-  return parts.length > 0 ? `${parts.join(', ')}.` : '';
+  return '';
 }
 
-/** One to three sentences: why the best move is better. Null for best and good. */
+/** Why the best move is better, in a sentence or two; null when there is nothing useful to say. */
 export function whyText(r: MoveReview, n: Names): string | null {
   if (!r.why) return null;
-  const said = reasonText(r, r.why, n);
-  const measured = measuredText(r.why, n);
-  const text = [said, measured].filter(Boolean).join(' ') || 'No single reason stands out: it adds up as the game goes on.';
+  const text = reasonText(r, r.why, n) || measuredText(r.why, n);
+  if (!text) return null;
   const who = n.players[r.seat]?.name ?? 'the player';
   return withPerson(who === 'You' ? text : toThirdPerson(text, who));
 }
 
 function reasonText(r: MoveReview, why: Why, n: Names): string {
-  const best = phrase(r.best, n);
   const seat = r.seat;
   switch (why.kind) {
-    case 'wins_now':
-      return why.played_now > 0
-        ? `${capital(best)} wins the game this turn in ${pct(why.best_now)} of the playouts; your move, in ${pct(why.played_now)}.`
-        : `${capital(best)} wins the game this turn in ${pct(why.best_now)} of the playouts; your move cannot win it this turn.`;
+    case 'wins_now': {
+      const yours = why.played_now > 0 ? `your move only ${pct(why.played_now)}` : 'your move cannot';
+      return why.best_now >= 0.995 ? 'It leads to a win this turn.' : `It leads to a win this turn ${pct(why.best_now)} of the time; ${yours}.`;
+    }
     case 'robber': {
       const leader = why.leader;
       const own = why.played_blocks[seat] - why.best_blocks[seat];
@@ -163,68 +175,65 @@ function reasonText(r: MoveReview, why: Why, n: Names): string {
       const others = sum(why.best_blocks, seat) - sum(why.played_blocks, seat);
       const parts: string[] = [];
       if (lead > 0) {
-        parts.push(
-          `${capital(best)} takes ${why.best_blocks[leader]} pips from ${name(n, leader)}, the leader; yours took ${why.played_blocks[leader]}.`,
-        );
+        parts.push(`It takes ${why.best_blocks[leader]} pips from ${name(n, leader)}, the leader; yours took ${why.played_blocks[leader]}.`);
       } else if (others > 0) {
-        parts.push(`${capital(best)} blocks ${sum(why.best_blocks, seat)} pips of your opponents; yours blocked ${sum(why.played_blocks, seat)}.`);
+        parts.push(`It blocks ${sum(why.best_blocks, seat)} pips of your opponents; yours blocked ${sum(why.played_blocks, seat)}.`);
       }
       if (own > 0) parts.push(`Your hex also blocked ${why.played_blocks[seat]} pips of your own.`);
-      if (parts.length > 0) return parts.join(' ');
-      // By pips the move played was as good or better: say so, and that the
-      // playouts see something else (whom it lets you rob, where it goes next).
-      return `By pips your hex was no worse: it blocked ${sum(why.played_blocks, seat)} of your opponents' pips, ${hexText(n, why.best_hex)} would block ${sum(why.best_blocks, seat)}. The playouts favour ${hexText(n, why.best_hex)} for what comes after: whom you can rob, and where the robber goes next.`;
+      // By pips the move played was as good or better: then the pips are no reason.
+      return parts.join(' ');
     }
     case 'victim': {
       const b = why.best_victim;
       const p = why.played_victim;
+      // Only a player further ahead, or with more to steal, is a reason these numbers show.
+      const leads = why.points[b] > why.points[p] || (why.points[b] === why.points[p] && why.cards[b] > why.cards[p]);
+      if (!leads) return '';
       return `${name(n, b)} has ${why.points[b]} points and ${why.cards[b]} cards; ${name(n, p)} has ${why.points[p]} points and ${why.cards[p]} cards.`;
     }
     case 'longest_road':
-      return `${capital(best)} takes the Longest Road: 2 points.`;
+      return 'It takes the Longest Road: 2 points.';
     case 'largest_army':
-      return `${capital(best)} takes the Largest Army: 2 points.`;
+      return 'It takes the Largest Army: 2 points.';
     case 'points':
-      return `${capital(best)} scores now: ${why.best_points} points instead of ${why.played_points}.`;
-    case 'production':
+      return `It scores now: ${why.best_points} points instead of ${why.played_points}.`;
+    case 'production': {
+      if (why.pips - why.played_pips < PIPS_MORE) return '';
+      const yours = why.played_pips > 0 ? `, against ${why.played_pips} for yours` : '';
       return why.city
-        ? `A city there doubles ${why.numbers.join(', ')}: ${why.pips} more pips${why.played_pips > 0 ? `, against ${why.played_pips} for yours` : ''}.`
-        : `A settlement there collects on ${why.numbers.join(', ')}: ${why.pips} pips${why.played_pips > 0 ? `, against ${why.played_pips} for yours` : ''}.`;
+        ? `It doubles ${all(why.numbers)}: ${why.pips} more pips${yours}.`
+        : `It collects on ${all(why.numbers)}: ${why.pips} pips${yours}.`;
+    }
     case 'port':
       return why.port === '3:1'
-        ? `${capital(best)} sits on a 3:1 port, which you did not have: any 3 cards for 1.`
-        : `${capital(best)} sits on the 2:1 ${why.port} port, which you did not have: 2 ${why.port} for any 1 card.`;
+        ? 'It takes a 3:1 port, your first: any 3 of a kind for 1 card.'
+        : `It takes the 2:1 ${why.port} port: 2 ${why.port} for any 1 card.`;
     case 'enables':
-      return `After ${best} you can pay for ${list(why.builds.map(article))}; after your move you cannot.`;
+      return `It gets you the cards for ${list(why.builds.map(article))}; your move does not.`;
     case 'road_spot':
-      return `${capital(best)} reaches a corner to settle on, ${why.numbers.join('·')} (${why.pips} pips); yours reaches none.`;
+      if (why.pips < PIPS_CORNER) return '';
+      return `It leads to a corner to settle on, ${why.numbers.join('·')} (${why.pips} pips). Yours leads to none.`;
     case 'road_length': {
-      const holder = why.holder >= 0 && why.holder !== seat ? `; ${name(n, why.holder)} holds the Longest Road with ${why.holder_length}` : '';
-      return `${capital(best)} makes your road ${why.best_length} long, yours ${why.played_length}${holder}.`;
+      const held = why.holder >= 0 && why.holder !== seat;
+      if (why.holder === seat || why.best_length + 1 !== (held ? why.holder_length + 1 : 5)) return '';
+      return `It makes your road ${why.best_length} long, one short of ${held ? `taking the Longest Road from ${name(n, why.holder)}` : 'the Longest Road'}.`;
     }
     case 'ended_turn':
-      return `You ended the turn with the cards for ${best}.`;
+      return 'You ended the turn with the cards for it in hand.';
     case 'dev_card': {
-      const army =
-        why.holder === seat
-          ? 'you hold the Largest Army'
-          : why.holder >= 0
-          ? `${name(n, why.holder)} holds the Largest Army with ${why.holder_knights} knights, you have played ${why.my_knights}`
-          : `nobody holds the Largest Army yet (3 knights), you have played ${why.my_knights}`;
-      return `Of the ${why.unseen} development cards you had not seen, ${why.points} are victory points and ${why.knights} knights; ${army}.`;
+      // Three knights take the army first, then one more than its holder has.
+      const needed = why.holder >= 0 ? why.holder_knights + 1 : 3;
+      if (why.holder !== seat && why.my_knights + 1 === needed && why.knights > 0) {
+        return `One more knight takes the Largest Army, and ${why.knights} of the ${why.unseen} cards you had not seen were knights.`;
+      }
+      return 4 * why.points >= why.unseen ? `${why.points} of the ${why.unseen} cards you had not seen were victory points.` : '';
     }
     case 'discard':
-      return `${capital(best)} keeps the cards for ${list(why.keeps.map(article))}; yours gives them up.`;
+      return `It keeps the cards for ${list(why.keeps.map(article))}; yours gives them up.`;
     case 'trade': {
       const who = `${name(n, why.proposer)} (${why.points} ${why.points === 1 ? 'point' : 'points'})`;
-      if (why.accepted) {
-        return why.breaks.length > 0
-          ? `The trade gave away the cards you had for ${list(why.breaks.map(article))}, to ${who}.`
-          : `The trade gave ${who} what they asked for, and your chance to win was better without it.`;
-      }
-      return why.builds.length > 0
-        ? `The trade with ${who} would have paid for ${list(why.builds.map(article))}.`
-        : `The trade with ${who} was worth more to you than your cards.`;
+      if (why.accepted) return why.breaks.length > 0 ? `The trade gave away the cards you had for ${list(why.breaks.map(article))}, to ${who}.` : '';
+      return why.builds.length > 0 ? `The trade with ${who} would have paid for ${list(why.builds.map(article))}.` : '';
     }
     case 'later':
       return '';

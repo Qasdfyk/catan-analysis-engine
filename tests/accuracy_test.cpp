@@ -1,8 +1,6 @@
 // Accuracy: lichess's curve for one move, the loss relative to the chance,
 // and the game accuracy against cases worked out by an independent Python
-// port of lichess's code (tests/accuracy_cases.py)
-// (tests/accuracy-cases.json; web/src/accuracy.test.ts checks the
-// page's copy against the same cases).
+// port of lichess's code (tests/accuracy_cases.py, tests/accuracy-cases.json).
 
 #include "catan/accuracy.hpp"
 

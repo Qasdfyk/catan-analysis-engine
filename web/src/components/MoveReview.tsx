@@ -5,19 +5,20 @@
 import { getEdgeEndpoints, getVertexCoords, HEX_SIZE, hexToPixel } from '@platform/utils/hexLayout';
 import type { OpenGame } from '../engine';
 import { eventTextOf, possessive } from '../events';
-import { GRADE_LABEL, GRADE_MARK, reviewAt, shown, worstMoves, type ActionJson, type Grade, type GradeRun, type MoveReview } from '../grades';
+import { complete, GRADE_LABEL, GRADE_MARK, reviewAt, shown, worstMoves, type ActionJson, type Grade, type GradeRun, type MoveReview } from '../grades';
 import { verdict, type Review as SetupReview, type SetupRun } from '../setup';
 import { gradeOfLoss, setupGrades } from '../summary';
 import type { Topology } from '../types';
 import { position } from '../view';
-import { actionText, cornerText, whyText, type Names } from '../why';
+import { whyText, type Names } from '../why';
 import { Chip, seatName } from './GamePanels';
+import { Move } from './Move';
 
 // The viewBox of catan-project's Board, so the overlay lands on its corners.
 const EXTENT = HEX_SIZE * 5.3;
 const VIEW_BOX = `${-EXTENT} ${-EXTENT} ${EXTENT * 2} ${EXTENT * 2}`;
 
-const pct = (x: number) => `${Math.round(100 * x)}%`;
+const pct = (x: number) => (x > 0 && x < 0.01 ? 'under 1%' : `${Math.round(100 * x)}%`);
 const pct1 = (x: number) => `${(100 * x).toFixed(1)}%`;
 
 /** The grade as a word, for a move on its own. */
@@ -75,6 +76,8 @@ export function BestMoveSpot({ run, pos, topo, color }: { run: GradeRun | null; 
 export function MoveCard({ game, run, setup, names, pos, focus, onSeek }: MoveCardProps) {
   const state = game.state(pos);
   const event = pos > 0 ? game.record.events[pos - 1] : null;
+  // Of the move: after "ends the turn" the state is already in the next one.
+  const turn = event?.turn ?? state.turn;
   const reviewed = run?.reviews.find((r) => r && r.state === pos - 1);
   const settlement = setup?.moves.findIndex((m) => m.state === pos - 1) ?? -1;
   const placed = settlement >= 0 ? setup?.reviews[settlement] : undefined;
@@ -92,7 +95,7 @@ export function MoveCard({ game, run, setup, names, pos, focus, onSeek }: MoveCa
   return (
     <div className={`panel move-card ${grade ?? ''}`}>
       <div className="move-card-head">
-        <span className="muted small">{state.turn < 2 * names.players.length ? 'Setup' : `Turn ${state.turn}`}</span>
+        <span className="muted small">{turn < 2 * names.players.length ? 'Setup' : `Turn ${turn}`}</span>
         {state.dice && (
           <span className="dice-pair" aria-label={`rolled ${state.dice[0] + state.dice[1]}`}>
             <span className="die">{state.dice[0]}</span>
@@ -110,6 +113,7 @@ export function MoveCard({ game, run, setup, names, pos, focus, onSeek }: MoveCa
           'Start of the game'
         )}
       </p>
+      {!event && !complete(run) && <p className="muted small">Grading every decision. The costliest one opens here when that is done.</p>}
       {reviewed && <Verdict review={reviewed} names={names} />}
       {placed && <SettlementVerdict review={placed} names={names} />}
       {waiting && <p className="muted small">Grading this move…</p>}
@@ -163,7 +167,10 @@ function Verdict({ review, names }: { review: MoveReview; names: Names }) {
       <ChanceBar played={played} best={g === 'good' ? played : best} />
       {g !== 'good' && (
         <p>
-          Better: <b className="best-move-text">{actionText(review.best, names)}</b>
+          Better:{' '}
+          <b className="best-move-text">
+            <Move a={review.best} names={names} than={review.played} />
+          </b>
         </p>
       )}
       {why && <p className="why">{why}</p>}
@@ -187,8 +194,11 @@ function SettlementVerdict({ review, names }: { review: SetupReview; names: Name
       <ChanceBar played={played.value} best={shown(grade) === 'good' ? played.value : best.value} />
       {shown(grade) !== 'good' && (
         <p>
-          Better: <b className="best-move-text">a settlement on {cornerText(names, best.node)}</b>, the dashed ring. Green corners are as good as
-          the best, red ones far behind.
+          Better:{' '}
+          <b className="best-move-text">
+            <Move a={{ kind: 'build_settlement', target: best.node }} names={names} />
+          </b>
+          , the dashed ring. Green corners are close to the best, red ones far behind.
         </p>
       )}
     </>
@@ -203,7 +213,7 @@ export function KeyMoves({ run, names, onSeek, count = 3 }: { run: GradeRun; nam
         <button type="button" key={r.state} className={`key-move panel move-card ${shown(r.grade)}`} onClick={() => onSeek(r.state + 1)} title="Show this move on the board">
           <p className="muted small">Turn {r.turn}</p>
           <p className="move-card-event">
-            <b>{seatName(names.players, r.seat)}</b> chose {actionText(r.played, names)}
+            <b>{seatName(names.players, r.seat)}</b> played: <Move a={r.played} names={names} />
           </p>
           <Verdict review={r} names={names} />
         </button>

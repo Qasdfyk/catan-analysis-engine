@@ -111,14 +111,8 @@ export function SetupPanel({
                 </td>
                 <td className="num mono">{r && r.played >= 0 ? pct(r.candidates[r.played].value) : '…'}</td>
                 <td className="num mono">{r?.done ? pct(r.candidates[r.best].value) : '…'}</td>
-                <td className="num mono">
-                  {r?.loss ? (
-                    <>
-                      {pp(r.loss.loss)} <span className="muted">± {(196 * r.loss.error).toFixed(1)}</span>
-                    </>
-                  ) : (
-                    '…'
-                  )}
+                <td className="num mono" title={r?.loss ? `± ${(196 * r.loss.error).toFixed(1)}, a 95% interval` : undefined}>
+                  {r?.loss ? pp(r.loss.loss) : '…'}
                 </td>
                 <td>{v && <span className={`verdict ${v}`}>{VERDICT[v]}</span>}</td>
               </tr>
