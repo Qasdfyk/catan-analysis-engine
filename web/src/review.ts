@@ -1,6 +1,6 @@
 // The example game's review, computed ahead of time by
 // scripts/review-example.mjs, in the shapes the live runs have (ChanceRun,
-// SetupRun, GradeRun), so the start page draws it with the Replay tab's
+// SetupRun, GradeRun), so the start page draws it with the review's
 // components.
 
 import type { ChanceRun, Counts, ChancePoint } from './chances';

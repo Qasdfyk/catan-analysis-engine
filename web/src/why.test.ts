@@ -73,7 +73,7 @@ describe('why', () => {
 
   it('names a win on the spot', () => {
     const r = review({ grade: 'blunder', best: { kind: 'upgrade_city', target: 0 }, why: { kind: 'wins_now', best_now: 1, played_now: 0 } });
-    expect(whyText(r, names)).toMatch(/^A city on .* wins the game this turn in 100% of the playouts; your move cannot win it this turn\.$/);
+    expect(whyText(r, names)).toMatch(/^A city on .* wins the game this turn in 100% of the playouts; their move cannot win it this turn\.$/);
   });
 
   it('says whose pips the robber takes, and never claims what the pips do not show', () => {
@@ -82,13 +82,13 @@ describe('why', () => {
       best: { kind: 'move_robber', target: 5 },
       why: { kind: 'robber', best_hex: 5, played_hex: 18, best_blocks: [0, 8, 0, 0], played_blocks: [0, 3, 0, 0], leader: 1 },
     });
-    expect(whyText(leader, names)).toContain('takes 8 pips from Ada, the leader; yours took 3.');
+    expect(whyText(leader, names)).toContain('takes 8 pips from Ada, the leader; theirs took 3.');
     const worseByPips = review({
       grade: 'inaccuracy',
       best: { kind: 'move_robber', target: 5 },
       why: { kind: 'robber', best_hex: 5, played_hex: 18, best_blocks: [0, 0, 6, 3], played_blocks: [0, 10, 0, 10], leader: 1 },
     });
-    expect(whyText(worseByPips, names)).toMatch(/^By pips your hex was no worse: it blocked 20 of your opponents' pips, .* would block 3\./);
+    expect(whyText(worseByPips, names)).toMatch(/^By pips their hex was no worse: it blocked 20 of their opponents' pips, .* would block 3\./);
   });
 
   it('lists what a trade pays for', () => {
@@ -97,7 +97,30 @@ describe('why', () => {
       best: { kind: 'trade_with_bank', first: 'brick', second: 'sheep' },
       why: { kind: 'enables', builds: ['city', 'development card'] },
     });
-    expect(whyText(r, names)).toBe('After trading brick for sheep with the bank you can pay for a city or a development card; after your move you cannot.');
+    expect(whyText(r, names)).toBe('After trading brick for sheep with the bank Boole can pay for a city or a development card; after their move Boole cannot.');
+  });
+});
+
+describe('who the reasons speak to', () => {
+  const why = {
+    kind: 'later' as const,
+    shift: { source: 'cities' as const, best: 1.4, played: 1.1 },
+    rival: { seat: 0, best: 0.2, played: 0.3 },
+  };
+  const played = (seat: number): Names => ({ ...names, players: names.players.map((p) => (p.seat === seat ? { ...p, name: 'You' } : p)) });
+
+  it('to the player, when it is their review', () => {
+    expect(whyText(review({ why }), played(2))).toBe(
+      'You end up with 1.1 cities on average instead of 1.4, and Alice wins 30% of the playouts instead of 20%.',
+    );
+  });
+
+  it('about a bot by its name, and to the person as its opponent', () => {
+    expect(whyText(review({ why }), played(0))).toBe(
+      'Boole ends up with 1.1 cities on average instead of 1.4, and you win 30% of the playouts instead of 20%.',
+    );
+    expect(whyText(review({ why: { kind: 'later', rival: why.rival } }), played(0))).toBe('You win 30% of the playouts instead of 20%.');
+    expect(actionText({ kind: 'steal', target: 0 }, played(0))).toBe('stealing from you');
   });
 });
 

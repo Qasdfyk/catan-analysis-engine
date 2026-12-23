@@ -132,8 +132,7 @@ export function Start() {
           <div className="section-head sub">
             <h3>Every decision, graded</h3>
             <p>
-              The three moves that cost {loser} the most, as the review explains them to the player. Each is judged only on what{' '}
-              {loser} could see at the time.
+              The three moves that cost {loser} the most. Each is judged only on what {loser} could see at the time.
             </p>
           </div>
           <KeyMoves run={review.grades} names={{ players: game.record.players, board: game.board, topo }} onSeek={go} />

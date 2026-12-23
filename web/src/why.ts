@@ -17,8 +17,34 @@ export interface Names {
 
 const name = (n: Names, seat: number) => {
   const known = n.players[seat]?.name ?? `seat ${seat}`;
-  return known === 'You' ? 'you' : known;
+  return known === 'You' ? PERSON : known;
 };
+
+/** Stands for the person the play page calls "You", until the sentence is put together. */
+const PERSON = '\u0001';
+const PLURAL: Record<string, string> = { wins: 'win', holds: 'hold', has: 'have' };
+
+/** Puts "you" where the person belongs, with its verb: "you win", not "you wins". */
+const withPerson = (text: string): string =>
+  text
+    .replace(/\u0001 (wins|holds|has)\b/g, (_, verb: string) => `you ${PLURAL[verb]}`)
+    .replace(/(^|[.:] )\u0001/g, '$1You')
+    .replace(/\u0001/g, 'you')
+    .replace(/(^|\. )you\b/g, '$1You');
+
+/**
+ * The reasons are written to the player whose move it is. For a review of
+ * somebody else ("You" may be an opponent there) they speak of that player
+ * by name instead.
+ */
+function toThirdPerson(text: string, who: string): string {
+  return text
+    .replace(/\b[Yy]ou (end|have|hold)\b/g, (_, verb: string) => `${who} ${verb === 'have' ? 'has' : `${verb}s`}`)
+    .replace(/\b[Yy]ou\b/g, who)
+    .replace(/\byours\b/g, 'theirs')
+    .replace(/\bYour\b/g, 'Their')
+    .replace(/\byour\b/g, 'their');
+}
 
 /** A corner by the numbers around it, "6·8·5"; "the coast" where it has none. */
 export function cornerText(n: Names, node: number): string {
@@ -39,7 +65,9 @@ function cards(counts: number[] | undefined): string {
 }
 
 /** A move as a phrase that fits "Best: …" and "You played …". */
-export function actionText(a: ActionJson, n: Names): string {
+export const actionText = (a: ActionJson, n: Names): string => withPerson(phrase(a, n)).replace(/^You/, 'you');
+
+function phrase(a: ActionJson, n: Names): string {
   const t = a.target ?? -1;
   switch (a.kind) {
     case 'build_settlement':
@@ -90,7 +118,7 @@ const article = (x: string) => (x === 'city' || x === 'settlement' || x === 'roa
 const sum = (xs: number[], skip: number) => xs.reduce((a, x, i) => (i === skip ? a : a + x), 0);
 
 /** What the playouts measured, as one sentence; "" when no one thing stands out. */
-export function measuredText(why: Why, n: Names): string {
+function measuredText(why: Why, n: Names): string {
   const parts: string[] = [];
   if (why.shift) {
     const { source, best, played } = why.shift;
@@ -115,11 +143,13 @@ export function whyText(r: MoveReview, n: Names): string | null {
   if (!r.why) return null;
   const said = reasonText(r, r.why, n);
   const measured = measuredText(r.why, n);
-  return [said, measured].filter(Boolean).join(' ') || 'No single reason stands out: it adds up as the game goes on.';
+  const text = [said, measured].filter(Boolean).join(' ') || 'No single reason stands out: it adds up as the game goes on.';
+  const who = n.players[r.seat]?.name ?? 'the player';
+  return withPerson(who === 'You' ? text : toThirdPerson(text, who));
 }
 
 function reasonText(r: MoveReview, why: Why, n: Names): string {
-  const best = actionText(r.best, n);
+  const best = phrase(r.best, n);
   const seat = r.seat;
   switch (why.kind) {
     case 'wins_now':
