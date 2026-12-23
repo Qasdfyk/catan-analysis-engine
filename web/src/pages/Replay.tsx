@@ -11,11 +11,13 @@ import { LuckPanel, WinChart } from '../components/WinChances';
 import { useWinChances } from '../chances';
 import { SetupHeat, SetupPanel } from '../components/SetupReview';
 import { BestMoveSpot, MoveCard } from '../components/MoveReview';
-import { byEvent, useMoveGrades } from '../grades';
+import { byEvent, complete, useMoveGrades } from '../grades';
 import { PLAYER_COLORS } from '@platform/utils/labels';
 import { focusMove, useSetupReview } from '../setup';
 import { EXAMPLES, exampleRecord } from '../engine';
 import { expectsHandoff, receiveFromOpener } from '../handoff';
+import { exampleReview, type ExampleReview } from '../review';
+import { costliest } from '../summary';
 import { useOpenGame, usePlayback } from '../hooks';
 import { reviewSeat, runnerUp, turnStart } from '../nav';
 import type { GameRecord } from '../types';
@@ -29,17 +31,23 @@ interface Source {
   label: string;
   /** The seat to review: the player who asked for it (from the game page), or the example's. */
   seat?: number;
+  /** This game's review computed ahead of time, for the example that opens by itself. */
+  review?: ExampleReview;
   /** Events the play page answered for the person: they get no grade. */
   skip?: number[];
 }
 
 /** An example game opens on the player who came closest without winning: the most to learn from. */
-const example = (text: string, label: string): Source => ({ text, label, seat: runnerUp(JSON.parse(text) as GameRecord) });
+async function openExample({ file, label }: (typeof EXAMPLES)[number]): Promise<Source> {
+  // Without the file of the first example's review (or for the others) the page computes it.
+  const [text, review] = await Promise.all([exampleRecord(file), file === EXAMPLES[0].file ? exampleReview().catch(() => undefined) : undefined]);
+  return { text, label, seat: runnerUp(JSON.parse(text) as GameRecord), review };
+}
 
 export function Replay() {
   const [source, setSource] = useState<Source | null>(null);
   const [message, setMessage] = useState('');
-  const { game, topo, error } = useOpenGame(source?.text ?? null);
+  const { game, topo, text: opened, error } = useOpenGame(source?.text ?? null);
   const playback = usePlayback(game);
   // Whose review it is: picked on the page, else the seat the game page
   // named, else the first person in the game. A new record starts over.
@@ -49,20 +57,42 @@ export function Replay() {
   const board = useRef<HTMLElement>(null);
   const { pos, go, playing, setPlaying, speed, setSpeed } = playback;
   // Monte Carlo in Web Workers, started as soon as a record opens.
-  const chances = useWinChances(game ? (source?.text ?? null) : null);
+  // Not before the board shows the same game: the previous one stays up while the next opens.
+  const current = game && source && opened === source.text ? source : null;
+  const ready = current?.review;
+  const toReview = current && !ready ? current.text : null;
+  const liveChances = useWinChances(toReview);
+  const chances = ready ? ready.chances : liveChances;
   // The setup review, in its own workers, also from the start.
-  const setup = useSetupReview(game ? (source?.text ?? null) : null, focus);
+  const liveSetup = useSetupReview(toReview, focus);
+  const setup = ready ? ready.setup : liveSetup;
   // Every decision of the player in focus graded, also from the start.
-  const grades = useMoveGrades(game ? (source?.text ?? null) : null, focus, focus === source?.seat ? source.skip : undefined);
+  const readyGrades = ready?.grades.seat === focus ? ready.grades : null;
+  const liveGrades = useMoveGrades(current && !readyGrades ? current.text : null, focus, focus === source?.seat ? source.skip : undefined);
+  const grades = readyGrades ?? liveGrades;
   const marks = useMemo(() => byEvent(grades), [grades]);
+
+  // The review opens on the decision that cost the most, unless the visitor
+  // is already looking around by then.
+  const lookedAround = useRef(false);
+  useEffect(() => {
+    lookedAround.current = false;
+  }, [game]);
+  const setupDone = !!setup && setup.moves.every((m, i) => m.seat !== focus || setup.reviews[i]?.done);
+  useEffect(() => {
+    if (!current || lookedAround.current || grades?.seat !== focus || !complete(grades) || !setupDone) return;
+    const [worst] = costliest(grades, setup, focus, 1);
+    lookedAround.current = true;
+    if (worst) go(worst.pos);
+  }, [current, grades, setup, setupDone, focus, go]);
 
   // Opened by the game page ("Review this game"): wait for its record.
   // Otherwise the example opens by itself, so the tab is never empty.
   const [waiting, setWaiting] = useState(() => expectsHandoff(location.hash));
   useEffect(() => {
     const showExample = () =>
-      exampleRecord().then(
-        (text) => setSource((s) => s ?? example(text, EXAMPLES[0].label)),
+      openExample(EXAMPLES[0]).then(
+        (opened) => setSource((s) => s ?? opened),
         (e) => setMessage(`Cannot load the example game: ${e.message}`),
       );
     const played = expectsPlayed(location.hash) ? finishedGame() : null;
@@ -147,12 +177,14 @@ export function Replay() {
       if (e.target instanceof HTMLInputElement && e.target.type !== 'range') return;
       if (e.key === ' ' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
+        lookedAround.current = true;
         setPlaying(!playing);
         return;
       }
       const to = keys[e.key];
       if (to) {
         e.preventDefault();
+        lookedAround.current = true;
         setPlaying(false);
         go(to());
       }
@@ -162,11 +194,13 @@ export function Replay() {
   }, [game, pos, go, playing, setPlaying]);
 
   const step = (to: number) => {
+    lookedAround.current = true;
     setPlaying(false);
     go(to);
   };
   const togglePlay = () => {
     if (!game) return;
+    lookedAround.current = true;
     if (!playing && pos >= game.stateCount - 1) go(0);
     setPlaying(!playing);
   };
@@ -219,9 +253,9 @@ export function Replay() {
             onChange={(e) => {
               const picked = EXAMPLES.find((x) => x.file === e.target.value);
               if (!picked) return;
-              exampleRecord(picked.file).then(
-                (text) => {
-                  setSource(example(text, picked.label));
+              openExample(picked).then(
+                (opened) => {
+                  setSource(opened);
                   setMessage('');
                 },
                 (err) => setMessage(`Cannot load ${picked.label}: ${err.message}`),
@@ -298,7 +332,10 @@ export function Replay() {
                 state={game.state(pos)}
                 players={game.record.players}
                 focus={focus}
-                onFocus={setPicked}
+                onFocus={(seat) => {
+                  lookedAround.current = true;
+                  setPicked(seat);
+                }}
               />
               <MoveLog game={game} pos={pos} marks={marks} onPick={step} />
             </aside>
@@ -336,30 +373,18 @@ function Method() {
       <summary>How the grades are made</summary>
       <ul>
         <li>
-          Every move you could have made is tried: the engine makes it, then plays the game out to the end, thousands of times, with bots
-          in every seat. The share of those games you win is your chance to win after that move.
+          The engine tries every move you could have made and plays the game out from there thousands of times, with bots in every seat. The
+          share you win is your chance to win after that move.
         </li>
+        <li>Cards you could not see are dealt at random each time, so a move is judged only on what you knew.</li>
         <li>
-          Hidden cards are drawn from what you could have known at that moment, never from the real hands. A move is not punished for a card
-          you could not see.
+          An inaccuracy gives up 3% or more against the best move, a mistake 6%, a blunder 12%. Within a turn the order of your moves does not
+          count against you, and offers the page declined for you are not graded.
         </li>
-        <li>
-          The grade is the chance to win you gave up against the best move: an inaccuracy from 3%, a mistake from 6%, a blunder from 12%.
-          Differences the playouts cannot tell from noise count as good.
-        </li>
-        <li>
-          A turn is judged as a whole: if you made the strong move a step later in the same turn, the step before it is not held against
-          you.
-        </li>
-        <li>Offers the game declined for you are not graded: they were not your decisions.</li>
-        <li>
-          Accuracy sums the game up on a scale of 100, with lichess's formula. A chess score and a Catan score do not compare.
-        </li>
-        <li>The grades were checked on games between bots, not yet on a large set of games between people. Take a close call as a hint.</li>
+        <li>The grades were checked on games between bots, not yet between people.</li>
       </ul>
       <p className="small muted">
-        The long version: <a href={`${REPO_URL}/blob/main/docs/move-review.md`}>how a move is graded</a>,{' '}
-        <a href={`${REPO_URL}/blob/main/docs/accuracy.md`}>how accuracy is computed</a>.
+        <a href={`${REPO_URL}/blob/main/docs/move-review.md`}>How it was measured ↗</a>
       </p>
     </details>
   );

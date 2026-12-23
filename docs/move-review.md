@@ -112,14 +112,14 @@ A grade says how much a move cost, not what was wrong with it. `explain()` in `r
 
 | kind | when | says, for example |
 |---|---|---|
-| wins_now | the best move wins this turn in at least half its playouts, the move played in a quarter fewer | "A city on 6·8·5 wins the game this turn in 100% of the playouts" |
+| wins_now | the best move wins this turn in at least half its playouts, the move played in a quarter fewer | "It leads to a win this turn" |
 | robber | both move the robber | the pips each hex takes from the leader, the opponents and the player |
 | victim | both steal | points and cards of the two victims |
 | longest_road, largest_army | the best move takes the award, the move played does not | |
 | points | the best move scores more now | |
 | production | the best move builds where it collects more pips | the numbers around the corner |
 | port | the best settlement is on a port of a kind the player has none of | |
-| enables | the best move is a trade or a card, after which the player can pay for something the move played cannot | "you can pay for a city" |
+| enables | the best move is a trade or a card, after which the player can pay for something the move played cannot | "It gets you the cards for a city; your move does not" |
 | road_spot | the best road reaches a corner to settle on | the corner's numbers |
 | road_length | the best road makes the player's road longer | the holder of the Longest Road |
 | ended_turn | the move played ends the turn, the best one builds or buys | |
@@ -128,14 +128,22 @@ A grade says how much a move cost, not what was wrong with it. `explain()` in `r
 | trade | the answer to an offer | who made it, their points, what the trade would have paid for or cost |
 | later | none of the above | only what was measured (below) |
 
-**What the playouts measured.** Many good moves change nothing on the spot, so the 800 confirmation playouts of both moves are also compared by how they end. Two facts can be added to any reason, or stand alone:
+**What the playouts measured.** Many good moves change nothing on the spot, so the 800 confirmation playouts of both moves are also compared by how they end:
 
-- `shift`: the source of points the player ends up with less of after the move played: settlements, cities, the Longest Road, the Largest Army or victory point cards ("You end up with the Longest Road in 21% of the playouts instead of 48%");
-- `rival`: the opponent who wins more often after it ("Boole wins 41% of the playouts instead of 29%").
+- `shift`: the source of points the player ends up with less of after the move played: settlements, cities, the Longest Road, the Largest Army or victory point cards ("After your move you finish with the Longest Road 21% of the time instead of 48%");
+- `rival`: the opponent who wins more often after it ("Your move helps Boole most: Boole wins 41% of the time instead of 29%").
 
-Each is given only when the difference is clear of the noise.
+The engine gives each only when the difference is clear of the noise.
 
-A reason states what the moves do or what was counted, never more: the grade comes from the playouts alone, and a template must not claim what they did not measure. When the pips say the robber was placed well, the text says so and that the playouts favour the other hex for what follows. Words, not the facts, are left to the page.
+**What the page says.** A true fact is not always a reason. The page used to print every fact it had, and wrote sentences like "0.8 settlements on average instead of 0.9". Now it gives one reason, or none, and then the grade and the better move stand on their own:
+
+- what the moves do comes first; what the playouts measured is said only when that has nothing to say;
+- a measured difference must be big enough to mean something: 10 percentage points for an award, 0.3 of a building or card, 5 points of an opponent's chance to win;
+- a better corner needs two pips more, a corner to reach five pips, a longer road must be one short of the Longest Road, and a victim must have more points, or as many points and more cards. Development cards are a reason when one knight takes the Largest Army or a quarter of the unseen cards are victory points.
+
+These limits (`web/src/why.ts`) were set by reading the reasons for 142 inaccuracies and worse in 22 games between bots, not measured. One in eight of them is left without a reason.
+
+A reason states what the moves do or what was counted, never more: the grade comes from the playouts alone, and a template must not claim what they did not measure.
 
 On the same 80 games, over the 1 068 inaccuracies or worse: later 38%, enables 11%, road_spot 10%, trade 10%, robber 9%, road_length 7%, ended_turn 5%, dev_card 5%, the rest 5%. "Later" used to mean that the review had nothing to say. Now all but one of those have a measured fact to give.
 
@@ -143,15 +151,15 @@ On the same 80 games, over the 1 068 inaccuracies or worse: later 38%, enables 1
 
 The review grades every decision of one player in Web Workers (`grades.ts`, `grades-worker.ts`), each worker one decision at a time with catan_review's budget and seed (`reviewDecisionsJson` and `reviewMove` in `wasm/bindings.cpp`), while the chance curve and the setup review run alongside: about a minute for a long game on a laptop. The page settles the turns with the engine's own code (`settleReviews`), and holds a grade back while the next decision of the same turn is still being graded, so a mark never changes once it is shown. What the page shows:
 
-- **a summary on top**: the result, the accuracy, the dice against the decisions, the turn that moved the player's chance the most, and the three decisions that cost the most, the opening settlements among them, each a click from the board;
-- **the move next to the board**: what happened, its grade, both chances, the better move and why; the better move is drawn dashed on the board, and two buttons jump between mistakes;
+- **a summary on top**: the result, how many decisions were good, the dice against the moves, the turn that moved the player's chance the most, and the three decisions that cost the most, the opening settlements among them, each a click from the board. A corner is shown as the number tokens around it on the colours of their terrain;
+- **the move next to the board**: what happened, its grade, both chances, the better move and why; the better move is drawn dashed on the board, and two buttons jump between mistakes. The review opens on the costliest decision, once everything is graded and unless the visitor is already looking around;
 - a mark in the move list (✓ for best and good together, ?! inaccuracy, ? mistake, ?? blunder) and on the chance curve for inaccuracies and worse.
 
 A player's grades are kept while the page stays open, so switching to another player and back does not start over. `scripts/check.sh` compares the module with the native build on a whole seat of a game (`web/scripts/review-node.mjs`, the same "review checksum" as `catan_review`), settling and "why" included.
 
-The start page shows the example game's grades computed ahead (`web/scripts/review-example.mjs`): those of Boole, the bot that lost by a point.
+The start page shows the example game's grades computed ahead (`web/scripts/review-example.mjs`): those of Grace, a bot that ended its turn on 8 points with the winning trade in hand. The review page opens the same example from the same file, so it is there at once.
 
-The accuracy is lichess's formula over the same losses: see [accuracy.md](accuracy.md).
+[accuracy.md](accuracy.md) folds the same losses into one score per player. The page does not show it.
 
 ## What this does not tell
 

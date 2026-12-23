@@ -146,22 +146,6 @@ footer {
 .stat-value.green { color: var(--green); }
 .stat-label { color: var(--muted); font-size: 13px; margin-top: 2px; }
 
-.how { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
-.how h3 { margin: 10px 0 6px; }
-.how p { color: var(--muted); font-size: 14px; }
-.how-step {
-  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
-  border: 2px solid var(--gold); color: var(--gold); font-family: var(--mono); font-size: 14px;
-}
-
-.blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
-.block h3 { margin: 12px 0 6px; }
-.block p { color: var(--muted); font-size: 14px; }
-.block-icon {
-  display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px;
-  background: rgba(230, 185, 58, .12); color: var(--gold); font-size: 18px;
-}
-
 .roadmap { list-style: none; margin: 0; padding: 0; position: relative; }
 .roadmap::before { content: ''; position: absolute; left: 7px; top: 10px; bottom: 10px; width: 2px; background: var(--line-2); }
 .roadmap li { position: relative; display: flex; gap: 16px; align-items: baseline; padding: 8px 0; font-size: 15px; }
@@ -237,8 +221,9 @@ footer {
 
 .summary { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr); gap: 8px 28px; margin-bottom: 14px; padding: 14px 18px; }
 .summary-score { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 118px; }
-.summary-accuracy { font-size: 46px; line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums; }
-.summary-counts { display: grid; grid-template-columns: repeat(2, auto); gap: 4px 12px; margin-top: 8px; }
+.summary-good { font-size: 46px; line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums; }
+.summary-good span { font-size: .5em; color: var(--muted); }
+.summary-counts { display: flex; gap: 4px 12px; margin-top: 8px; }
 .summary-counts .grade-mark { margin: 0 2px 0 0; min-width: 1.8em; }
 .summary-story { display: flex; flex-direction: column; justify-content: center; gap: 6px; }
 .summary-story p { color: #c9c7c2; font-size: 15px; }
@@ -251,6 +236,9 @@ footer {
 .costly-text b { font-weight: 500; }
 .costly-loss { margin-left: auto; color: var(--muted); }
 .better { color: var(--green); }
+/* A corner as the number tokens around it, on the colours of their terrain */
+.corner { display: inline-flex; gap: 2px; vertical-align: -0.2em; }
+.corner span { min-width: 1.6em; padding: 0 .3em; border-radius: 4px; color: #14161a; font: 600 .88em/1.6 var(--mono); text-align: center; }
 button.link { display: inline; padding: 0; border: 0; background: none; color: var(--gold); font: inherit; }
 button.link:hover { background: none; text-decoration: underline; }
 
@@ -385,10 +373,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; margin-top: 8
 .mutant-cells span.caught { background: var(--green); border-color: var(--green); opacity: 1; }
 @media (max-width: 520px) { .mutant-row { grid-template-columns: minmax(0, 1fr) auto; } .mutant-row > .small:first-child { grid-column: 1 / -1; } }
 
-.tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.tools span { padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 999px; font: 13px var(--mono); color: var(--text); background: var(--panel); }
-.tools-note { margin-top: 14px; }
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
@@ -433,7 +417,8 @@ label.check { display: inline-flex; align-items: center; gap: 6px; margin-top: 8
 .verdict.best { color: var(--green); }
 .verdict.noise { color: var(--gold); }
 .verdict.loss { color: var(--danger); }
-.example-review .charts { align-items: start; }
+.example-review .key-moves { margin-top: 12px; }
+.start-foot { margin-top: 40px; font-size: 14px; }
 
 /* Move review: chess-style marks, green for best/good, then yellow, orange,
    red as the loss grows. */
@@ -490,7 +475,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; margin-top: 8
   .open .button, .open select { padding: 7px 10px; font-size: 13px; }
   .summary { gap: 10px 16px; padding: 12px; }
   .summary-score { min-width: 84px; }
-  .summary-accuracy { font-size: 36px; }
+  .summary-good { font-size: 36px; }
   .summary-story h2 { font-size: 17px; }
   .summary-story p { font-size: 14px; }
   .board-area { padding: 2px; }

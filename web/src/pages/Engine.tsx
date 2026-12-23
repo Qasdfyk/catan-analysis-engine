@@ -293,8 +293,8 @@ function Testing() {
         <div className="section-head">
           <h2>Same rules as the game, checked</h2>
           <p>
-            A review is only as good as its rules, so they must equal <code>game.py</code>'s, the reference, exactly. A test loads
-            both into one Python process and plays them side by side.
+            The C++ rules must equal those of <code>game.py</code>, the reference. A test loads both into one Python process and plays
+            them side by side.
           </p>
         </div>
         <ol className="steps panel">
@@ -316,7 +316,7 @@ function Testing() {
       <div>
         <div className="section-head">
           <h2>Testing the test</h2>
-          <p>A test that never fails proves little. Twelve plausible bugs were planted in the C++ rules, one at a time.</p>
+          <p>Would the test notice a wrong rule? Twelve bugs were planted in the C++ rules, one at a time.</p>
         </div>
         <div className="panel mutants">
           {CORRECTNESS.mutationRuns.map((r) => (
@@ -341,8 +341,6 @@ function Testing() {
     </div>
   );
 }
-
-const TOOLS = ['C++20', 'Rust', 'Go', 'CMake presets', 'GoogleTest', 'Google Benchmark', 'ASan + UBSan', 'perf', 'pybind11', 'Emscripten + embind', 'Web Workers', 'TypeScript', 'React', 'Vite', 'Vitest'];
 
 export function Engine() {
   const [text, setText] = useState<string | null>(null);
@@ -449,20 +447,9 @@ export function Engine() {
 
       <Arena />
 
-      <section className="section">
-        <div className="section-head">
-          <h2>Tools</h2>
-        </div>
-        <div className="tools">
-          {TOOLS.map((t) => (
-            <span key={t}>{t}</span>
-          ))}
-        </div>
-        <p className="muted small tools-note">
-          Every number on this site comes from <a href={`${REPO_URL}/tree/main/docs`}>the docs in the repository</a>, with how
-          to measure it again.
-        </p>
-      </section>
+      <p className="muted small start-foot">
+        How each number here was measured: <a href={`${REPO_URL}/tree/main/docs`}>the docs in the repository ↗</a>
+      </p>
     </>
   );
 }

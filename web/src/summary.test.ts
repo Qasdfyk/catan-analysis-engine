@@ -4,15 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { settled, type GradeRun, type MoveReview } from './grades';
 import { loadEngine } from './engine';
 import type { SetupRun } from './setup';
-import { balanceText, costliest, gradeOfLoss, resultText, turningPoint } from './summary';
+import { balanceText, costliest, gradeOfLoss, resultText, tally, turningPoint } from './summary';
 import type { ChanceRun } from './chances';
-import type { BoardInfo, GameRecord, Topology } from './types';
+import type { GameRecord } from './types';
 
 const players = [
   { seat: 0, name: 'You', color: 'red', kind: 'human', bot_level: null },
   { seat: 1, name: 'Ada', color: 'blue', kind: 'bot', bot_level: 'hard' },
 ];
-const names = { players, board: {} as BoardInfo, topo: {} as Topology } as Parameters<typeof costliest>[3];
 
 const move = (state: number, best: number, played: number, over: Partial<MoveReview> = {}): MoveReview => ({
   state,
@@ -41,11 +40,12 @@ describe('costliest', () => {
   it('takes the biggest losses first and leaves the good moves out', () => {
     const reviews = [move(10, 0.3, 0.26), move(20, 0.5, 0.3), move(30, 0.4, 0.39), move(40, 0.5, 0.42)];
     const run: GradeRun = { seat: 0, decisions: [], reviews, workers: 0, seconds: 0, error: '' };
-    expect(costliest(run, null as SetupRun | null, 0, names).map((c) => [c.pos, c.grade])).toEqual([
+    expect(costliest(run, null as SetupRun | null, 0).map((c) => [c.pos, c.grade])).toEqual([
       [21, 'blunder'],
       [41, 'mistake'],
       [11, 'inaccuracy'],
     ]);
+    expect(tally(run, null, 0)).toEqual({ counts: { good: 1, inaccuracy: 1, mistake: 1, blunder: 1 }, total: 4 });
   });
 });
 
@@ -59,9 +59,9 @@ describe('the story', () => {
   });
 
   it('claims nothing the error does not allow', () => {
-    expect(balanceText({ dice: -0.1, decisions: 0.02, error: 0.2 })).toMatch(/^Neither/);
+    expect(balanceText({ dice: -0.1, decisions: 0.02, error: 0.2 })).toMatch(/^The dice were about even, and so/);
     expect(balanceText({ dice: -0.3, decisions: 0.02, error: 0.03 })).toMatch(/^The dice cost 30 points/);
-    expect(balanceText({ dice: 0.3, decisions: -0.2, error: 0.03 })).toBe('The dice added 30 points of winning chance, the decisions cost 20.');
+    expect(balanceText({ dice: 0.3, decisions: -0.2, error: 0.03 })).toBe('The dice added 30 points of winning chance, the moves at the table cost 20.');
   });
 
   it('has no turning point before there is a curve', () => {

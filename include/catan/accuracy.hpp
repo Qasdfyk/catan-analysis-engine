@@ -45,7 +45,7 @@
 // first moves reuse the first window. Decisions are the review's, so forced
 // moves (one legal move) are not in it. The two settlements of the setup
 // belong in it, as the first two decisions; whoever calls this puts them
-// there (the page takes them from the setup review). Decisions made with less
+// there (catan_review --setup). Decisions made with less
 // than a 2% chance to win are left out: whatever a player who is out of the
 // game does costs nothing, and dozens of such perfect moves would bury the
 // mistakes that got them there.
@@ -67,7 +67,7 @@ inline constexpr double kAccuracyFloor = 0.02;     // decisions with less are le
 [[nodiscard]] double move_accuracy(double loss) noexcept;
 
 struct GameAccuracy {
-  double accuracy = 0;  // (weighted + harmonic) / 2, what the page shows
+  double accuracy = 0;  // (weighted + harmonic) / 2
   double weighted = 0;  // mean weighted by volatility
   double harmonic = 0;  // harmonic mean
   int decisions = 0;

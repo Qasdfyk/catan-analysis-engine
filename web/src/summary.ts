@@ -4,10 +4,9 @@
 // grades.ts); this file only picks and words it.
 
 import { chancesFrom, completePasses, Kind, luckError, split, type ChanceRun } from './chances';
-import { shown, type Grade, type GradeRun } from './grades';
+import { countGrades, shown, type ActionJson, type Grade, type GradeRun, type ShownGrade } from './grades';
 import { verdict, type SetupRun } from './setup';
 import type { GameRecord } from './types';
-import { actionText, cornerText, type Names } from './why';
 
 /** Losses at which a grade starts: GradeThresholds of review.hpp. */
 export const THRESHOLDS = { inaccuracy: 0.03, mistake: 0.06, blunder: 0.12 } as const;
@@ -29,6 +28,17 @@ export function setupGrades(setup: SetupRun | null, seat: number): Map<number, G
   return out;
 }
 
+/**
+ * How many of the player's decisions were of each grade, the setup included.
+ * Counts and not a score: accuracy the way chess sites give it
+ * (docs/accuracy.md) says 95 and more for a game lost by three mistakes.
+ */
+export function tally(grades: GradeRun | null, setup: SetupRun | null, seat: number): { counts: Record<ShownGrade, number>; total: number } {
+  const counts = countGrades(grades);
+  for (const g of setupGrades(setup, seat).values()) counts[shown(g)]++;
+  return { counts, total: Object.values(counts).reduce((a, x) => a + x, 0) };
+}
+
 export interface Costly {
   /** Where the board shows it: the state after the move. */
   pos: number;
@@ -36,24 +46,24 @@ export interface Costly {
   when: string;
   grade: Grade;
   loss: number;
-  played: string;
-  best: string;
+  played: ActionJson;
+  best: ActionJson;
 }
 
 /** The decisions that lost the most, the setup included, biggest first. */
-export function costliest(grades: GradeRun | null, setup: SetupRun | null, seat: number, names: Names, count = 3): Costly[] {
+export function costliest(grades: GradeRun | null, setup: SetupRun | null, seat: number, count = 3): Costly[] {
   const out: Costly[] = [];
   for (const r of grades?.reviews ?? []) {
     if (!r || shown(r.grade) === 'good') continue;
-    const { grade, loss } = r;
-    out.push({ pos: r.state + 1, when: `Turn ${r.turn}`, grade, loss, played: actionText(r.played, names), best: actionText(r.best, names) });
+    const { grade, loss, played, best } = r;
+    out.push({ pos: r.state + 1, when: `Turn ${r.turn}`, grade, loss, played, best });
   }
   const opening = setupGrades(setup, seat);
   setup?.moves.forEach((m, i) => {
     const r = setup.reviews[i];
     const grade = opening.get(m.state);
     if (!r?.loss || !grade || grade === 'good') return;
-    const spot = (node: number) => `a settlement on ${cornerText(names, node)}`;
+    const spot = (target: number): ActionJson => ({ kind: 'build_settlement', target });
     out.push({ pos: m.state + 1, when: 'Setup', grade, loss: r.loss.loss, played: spot(m.node), best: spot(r.candidates[r.best].node) });
   });
   return out.sort((a, b) => b.loss - a.loss || a.pos - b.pos).slice(0, count);
@@ -122,16 +132,20 @@ export function resultText(record: GameRecord, seat: number): string {
 const pp = (x: number) => Math.round(Math.abs(100 * x));
 const points = (x: number) => `${pp(x)} ${pp(x) === 1 ? 'point' : 'points'}`;
 
-/** What decided the game for the player, in one sentence that claims no more than the error allows. */
+/**
+ * What decided the game for the player, in one sentence that claims no more
+ * than the error allows. "The moves" are everyone's: an opponent's city
+ * lowers the player's chance too.
+ */
 export function balanceText({ dice, decisions, error }: Balance): string {
   const sure = (x: number) => Math.abs(x) > 2 * error && pp(x) >= 3;
   const move = (x: number) => (x > 0 ? 'added' : 'cost');
   if (sure(dice) && sure(decisions)) {
     return Math.sign(dice) === Math.sign(decisions)
-      ? `The dice ${move(dice)} ${points(dice)} of winning chance and the decisions another ${pp(decisions)}.`
-      : `The dice ${move(dice)} ${points(dice)} of winning chance, the decisions ${move(decisions)} ${pp(decisions)}.`;
+      ? `The dice ${move(dice)} ${points(dice)} of winning chance and the moves at the table another ${pp(decisions)}.`
+      : `The dice ${move(dice)} ${points(dice)} of winning chance, the moves at the table ${move(decisions)} ${pp(decisions)}.`;
   }
-  if (sure(decisions)) return `The dice were about even. The decisions ${move(decisions)} ${points(decisions)} of winning chance.`;
-  if (sure(dice)) return `The dice ${move(dice)} ${points(dice)} of winning chance. The decisions came out about even.`;
-  return 'Neither the dice nor the decisions stand out.';
+  if (sure(decisions)) return `The dice were about even. The moves at the table ${move(decisions)} ${points(decisions)} of winning chance.`;
+  if (sure(dice)) return `The dice ${move(dice)} ${points(dice)} of winning chance. The moves at the table came out about even.`;
+  return 'The dice were about even, and so were the moves at the table.';
 }

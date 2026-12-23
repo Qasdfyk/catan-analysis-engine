@@ -130,13 +130,22 @@ async function playGame(level) {
   await over.getByRole('button', { name: 'Review this game' }).click();
   await page.getByText('Your game').first().waitFor();
   // Every decision graded: the caption under the score turns from the count into its name
-  await page.locator('.summary-score').getByText('accuracy', { exact: true }).waitFor({ timeout: 240_000 });
-  assert.match((await page.locator('.summary-accuracy').textContent()) ?? '', /^\d+$/);
+  await page.locator('.summary-score').getByText('good decisions', { exact: true }).waitFor({ timeout: 240_000 });
+  assert.match((await page.locator('.summary-good').textContent()) ?? '', /^\d+\/\d+$/);
   await page.locator('.summary-costly button').first().click();
   await page.locator('.move-card').getByText('to win').first().waitFor();
   const { width } = page.viewportSize();
   assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= width, 'the review is wider than the screen');
   await shot('play-review');
+
+  // From one game to the next: the example comes graded and opens on its
+  // costliest decision, another one waits for its grades at the start.
+  const games = page.getByLabel('Example games');
+  await games.selectOption({ index: 1 });
+  await page.locator('.summary').getByText('Ada won with 11 points').waitFor();
+  await page.locator('.costly.on').waitFor();
+  await games.selectOption({ index: 2 });
+  await page.locator('.move-card').getByText('Start of the game').waitFor();
   assert.deepEqual(problems, []);
   console.log(`${level}: played, reloaded and reviewed without an error.`);
 }

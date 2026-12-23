@@ -59,7 +59,7 @@ export function topology(): Promise<Topology> {
 
 /** Games shipped with the page, in public/. The first opens by default. */
 export const EXAMPLES = [
-  { file: 'example.json.gz', label: 'Example game', note: 'a human against three hard bots' },
+  { file: 'example.json.gz', label: 'Example game', note: 'four hard bots' },
   { file: 'zoo/ore-wheat.json.gz', label: 'Zoo: ore-wheat wins', note: 'cities and development cards' },
   { file: 'zoo/wood-brick.json.gz', label: 'Zoo: wood-brick wins', note: 'settlements and the Longest Road' },
   { file: 'zoo/port.json.gz', label: 'Zoo: port wins', note: 'one resource and the port that sells it' },

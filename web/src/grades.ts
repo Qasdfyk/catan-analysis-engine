@@ -115,7 +115,6 @@ export interface GradeRun {
  */
 export type ShownGrade = 'good' | 'inaccuracy' | 'mistake' | 'blunder';
 export const shown = (g: Grade): ShownGrade => (g === 'best' ? 'good' : g);
-export const SHOWN_GRADES: ShownGrade[] = ['good', 'inaccuracy', 'mistake', 'blunder'];
 export const GRADE_LABEL: Record<ShownGrade, string> = {
   good: 'best or good',
   inaccuracy: 'inaccuracy',

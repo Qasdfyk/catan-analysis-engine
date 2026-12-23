@@ -1,22 +1,22 @@
 // The landing page, for players: play a game, then see whether it was the
 // dice or your decisions. The example game replays on the board while its
 // review, computed ahead of time (scripts/review-example.mjs), follows along:
-// the chance curve, the luck split, and the heat map of the setup while the
-// settlements go down.
+// the chance curve, the costliest mistake, and the heat map of the setup
+// while the settlements go down.
 
 import { useEffect, useState } from 'react';
 import { PLAYER_COLORS } from '@platform/utils/labels';
 import { GameBoard } from '../components/GameBoard';
-import { SetupHeat, SetupPanel } from '../components/SetupReview';
+import { SetupHeat } from '../components/SetupReview';
 import { KeyMoves } from '../components/MoveReview';
-import { LuckPanel, WinChart } from '../components/WinChances';
+import { WinChart } from '../components/WinChances';
 import { exampleRecord, type OpenGame } from '../engine';
-import { CORRECTNESS, PLATFORM_URL, REPO_URL, SPEED } from '../facts';
+import { PLATFORM_URL, REPO_URL } from '../facts';
 import { useOpenGame, usePlayback } from '../hooks';
 import { exampleReview, type ExampleReview } from '../review';
 import { focusMove } from '../setup';
+import { resultText } from '../summary';
 import type { Topology } from '../types';
-import { fmt } from '../components/Charts';
 
 function LiveBoard({ game, topo, pos, review }: { game: OpenGame; topo: Topology; pos: number; review: ExampleReview | null }) {
   const state = game.state(pos);
@@ -44,39 +44,6 @@ function LiveBoard({ game, topo, pos, review }: { game: OpenGame; topo: Topology
   );
 }
 
-const HOW = [
-  {
-    title: 'Play',
-    text: 'You against three bots, first to 10 points, right here in the browser. The normal bots plan and trade; the hard ones play the game out before every move.',
-  },
-  {
-    title: 'See what decided it',
-    text: 'Your chance to win over the whole game, how much of it the dice gave or took, and the turn where it changed.',
-  },
-  {
-    title: 'Learn from your moves',
-    text: 'Every decision graded against the best one, from the opening settlements to trades and discards, with the better move on the board and why it is better.',
-  },
-];
-
-const BUILDING_BLOCKS = [
-  {
-    icon: '⬡',
-    title: 'Rules as bitmasks',
-    text: `The rules are C++20 with the board as 64- and 128-bit masks: ${fmt(SPEED[2].gamesPerSecond)} whole games a second on one core, which is what playing out thousands of games per move needs.`,
-  },
-  {
-    icon: '≡',
-    title: 'Checked against the original',
-    text: `A difference test runs the engine and catan-project's Python rules side by side after every action. It covers ${Math.round(CORRECTNESS.coverage * 100)}% of the Python rules and caught ${CORRECTNESS.mutantsCaught} of ${CORRECTNESS.mutants} planted bugs.`,
-  },
-  {
-    icon: '◈',
-    title: 'Same engine in the browser',
-    text: 'Emscripten compiles the same C++ to WebAssembly, and Web Workers run the playouts in parallel, so the review needs no server.',
-  },
-];
-
 export function Start() {
   const [text, setText] = useState<string | null>(null);
   const [review, setReview] = useState<ExampleReview | null>(null);
@@ -97,8 +64,8 @@ export function Start() {
           <p className="eyebrow">Catan with a post-game review</p>
           <h1>Was it the dice, or your decisions?</h1>
           <p className="lede">
-            Play Catan against bots, then see every move you made graded: what the dice decided, which decisions cost you the game,
-            and what you should have done instead.
+            Play Catan against three bots. Afterwards see what the dice did, which of your moves cost the most, and what would have been
+            better.
           </p>
           <div className="cta">
             <a className="button primary" href="./play.html">
@@ -118,65 +85,31 @@ export function Start() {
       {game && topo && review && (
         <section className="section example-review">
           <div className="section-head">
-            <h2>The example game, reviewed</h2>
+            <h2>One game, reviewed</h2>
             <p>
-              {loser} led for most of this game and lost by a point. The chart follows the board above; click it to jump. Your own
-              games get the same review, computed on your computer.
+              {resultText(game.record, focus)}. This is {loser}'s chance to win, with every mistake marked, and the one that cost the most.
             </p>
           </div>
-          <WinChart run={review.chances} players={game.record.players} stateCount={game.stateCount} pos={pos} focus={focus} onSeek={go} />
-          <div className="charts">
-            <LuckPanel run={review.chances} players={game.record.players} focus={focus} />
-            <SetupPanel run={review.setup} players={game.record.players} pos={pos} focus={focus} onSeek={go} />
-          </div>
-          <div className="section-head sub">
-            <h3>Every decision, graded</h3>
-            <p>
-              The three moves that cost {loser} the most. Each is judged only on what {loser} could see at the time.
-            </p>
-          </div>
-          <KeyMoves run={review.grades} names={{ players: game.record.players, board: game.board, topo }} onSeek={go} />
+          <WinChart
+            run={review.chances}
+            players={game.record.players}
+            stateCount={game.stateCount}
+            pos={pos}
+            focus={focus}
+            onSeek={go}
+            graded={review.grades.reviews}
+          />
+          <KeyMoves run={review.grades} names={{ players: game.record.players, board: game.board, topo }} onSeek={go} count={1} />
+          <p className="panel-foot">
+            <a href="#/replay">The whole review →</a>
+          </p>
         </section>
       )}
 
-      <section className="section">
-        <div className="section-head">
-          <h2>How it works</h2>
-        </div>
-        <ol className="how">
-          {HOW.map((h, i) => (
-            <li className="panel" key={h.title}>
-              <span className="how-step">{i + 1}</span>
-              <h3>{h.title}</h3>
-              <p>{h.text}</p>
-            </li>
-          ))}
-        </ol>
-        <p className="panel-foot">
-          To play against friends, run <a href={PLATFORM_URL}>catan-project ↗</a>, the multiplayer game this site takes its rules and board from. Its
-          games open here with one click.
-        </p>
-      </section>
-
-      <section className="section">
-        <div className="section-head">
-          <h2>How it is built</h2>
-        </div>
-        <div className="blocks">
-          {BUILDING_BLOCKS.map((b) => (
-            <div className="panel block" key={b.title}>
-              <div className="block-icon" aria-hidden="true">
-                {b.icon}
-              </div>
-              <h3>{b.title}</h3>
-              <p>{b.text}</p>
-            </div>
-          ))}
-        </div>
-        <p className="panel-foot">
-          <a href="#/engine">Speed, tests and bots →</a>
-        </p>
-      </section>
+      <p className="start-foot muted">
+        The game's rules and the engine run in your browser. <a href="#/engine">How the engine works</a>. To play with friends, run{' '}
+        <a href={PLATFORM_URL}>catan-project ↗</a>.
+      </p>
     </>
   );
 }

@@ -23,43 +23,45 @@ export function useHashTab(): Tab {
 export interface Opened {
   game: OpenGame | null;
   topo: Topology | null;
+  /** The record `game` was opened from: for a moment after `text` changes it is still the previous one. */
+  text: string | null;
   /** Why the record could not be opened; '' when it was (or nothing was asked). */
   error: string;
 }
 
 /**
- * Opens `text` (a record) in the engine. The C++ side of the previous game is
- * freed when the text changes or the component goes away: the garbage
- * collector would not free WebAssembly memory.
+ * Opens `text` (a record) in the engine. The C++ side of a game is freed once
+ * the next one has replaced it on the page or the component goes away: the
+ * garbage collector would not free WebAssembly memory. Not sooner: until then
+ * the page still draws the old game, and reading a freed one throws.
  */
 export function useOpenGame(text: string | null): Opened {
-  const [opened, setOpened] = useState<Opened>({ game: null, topo: null, error: '' });
+  const [opened, setOpened] = useState<Opened>({ game: null, topo: null, text: null, error: '' });
   useEffect(() => {
     if (text === null) return;
-    let game: OpenGame | null = null;
     let cancelled = false;
     (async () => {
       try {
         const [engine, topo] = await Promise.all([loadEngine(), topology()]);
         if (cancelled) return;
-        game = new OpenGame(engine, text);
+        const game = new OpenGame(engine, text);
         if (game.stateCount === 0) {
           const error = `not a game record the engine can read (${game.error})`;
           game.close();
-          game = null;
-          setOpened({ game: null, topo, error });
+          setOpened({ game: null, topo, text, error });
         } else {
-          setOpened({ game, topo, error: '' });
+          setOpened({ game, topo, text, error: '' });
         }
       } catch (e) {
-        if (!cancelled) setOpened({ game: null, topo: null, error: e instanceof Error ? e.message : String(e) });
+        if (!cancelled) setOpened({ game: null, topo: null, text, error: e instanceof Error ? e.message : String(e) });
       }
     })();
     return () => {
       cancelled = true;
-      game?.close();
     };
   }, [text]);
+  const { game } = opened;
+  useEffect(() => () => game?.close(), [game]);
   return opened;
 }
 

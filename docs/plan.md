@@ -20,7 +20,7 @@ The project is finished. This page lists the steps it was built in, because the 
 | 11 | Setup review: every corner of the initial placement graded | [setup-review.md](setup-review.md) |
 | 12a, 12b | The ISMCTS bot, its use as the platform's expert level, and golden positions B | [mcts.md](mcts.md), [expert.md](expert.md) |
 | 13a–13c | "Review this game" on catan-project's end screen, a start page for players, the converter interface | [web.md](web.md#review-this-game), [converters.md](converters.md) |
-| 13 | The move review: every decision graded by the chance to win it gave away, on what the player knew, with the best move and why; accuracy per player | [move-review.md](move-review.md), [accuracy.md](accuracy.md) |
+| 13 | The move review: every decision graded by the chance to win it gave away, on what the player knew, with the best move and why; accuracy per player, for the validation tools | [move-review.md](move-review.md), [accuracy.md](accuracy.md) |
 | 19 | A game against three bots on the site itself, and its review one click after the end | [web.md](web.md#the-play-page) |
 | 20 | Bots with table manners, turns judged as a whole, answers to offers and discards graded, reasons measured in the playouts, a summary on top and a new review screen | [zoo.md](zoo.md), [move-review.md](move-review.md) |
 
