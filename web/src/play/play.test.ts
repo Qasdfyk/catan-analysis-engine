@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { OpenGame, loadEngine } from '../engine';
 import type { GameRecord } from '../types';
 import { LEVELS, moveDelay, safeMove, type BotMove } from './bots';
-import { expectsPlayed, finishedGame, forgetGame, REVIEW_LINK, savedGame, saveFinished, saveGame } from './saved';
-import { Table } from './table';
+import { gradedDecisions } from '../grades';
+import { declinesOffers, expectsPlayed, finishedDeclined, finishedGame, forgetGame, REVIEW_LINK, savedGame, saveFinished, saveGame, setDeclinesOffers } from './saved';
+import { offerToAnswer, Table, type TableView } from './table';
 
 const rules = readFileSync(new URL('../wasm/catan_table.wasm', import.meta.url));
 const SEATS = [{ name: 'You' }, ...['Ada', 'Boole', 'Turing'].map((name) => ({ name, bot: 'hard' }))];
@@ -115,15 +116,43 @@ describe('saved games', () => {
       removeItem: () => { throw new Error('blocked'); },
     };
     expect(savedGame(blocked)).toBeNull();
-    expect(saveFinished({} as GameRecord, blocked)).toBe(false);
+    expect(saveFinished({} as GameRecord, [], blocked)).toBe(false);
   });
 
   it('hands the finished game to the review', async () => {
     const store = memory();
     const record = (await newTable()).record();
-    expect(saveFinished(record, store)).toBe(true);
+    expect(saveFinished(record, [7, 9], store)).toBe(true);
     expect(JSON.parse(finishedGame(store)!)).toEqual(record);
+    expect(finishedDeclined(store)).toEqual([7, 9]);
     expect(expectsPlayed(REVIEW_LINK.slice(REVIEW_LINK.indexOf('#')))).toBe(true);
     expect(expectsPlayed('#/replay')).toBe(false);
+  });
+});
+
+describe('declining offers for the person', () => {
+  const offered = (proposer: number, accepted: number[], declined: number[]) =>
+    ({ public: { game: { trade_offer: { proposer_seat: proposer, give: {}, get: {}, accepted_seats: accepted, declined_seats: declined } } } }) as unknown as TableView;
+
+  it('answers a bot, once, and never the offer of the person', () => {
+    expect(offerToAnswer(offered(1, [2], [3]), 0)).toBe(true);
+    expect(offerToAnswer(offered(1, [], [0]), 0)).toBe(false);
+    expect(offerToAnswer(offered(1, [0], []), 0)).toBe(false);
+    expect(offerToAnswer(offered(0, [], []), 0)).toBe(false);
+    expect(offerToAnswer({ public: { game: { trade_offer: null } } } as unknown as TableView, 0)).toBe(false);
+  });
+
+  it('is on until the person turns it off', () => {
+    const kept = new Map<string, string>();
+    const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: () => {} };
+    expect(declinesOffers(store)).toBe(true);
+    setDeclinesOffers(false, store);
+    expect(declinesOffers(store)).toBe(false);
+  });
+
+  it('leaves those answers out of the review, and keeps the numbers of the rest', () => {
+    const all = [3, 7, 9, 12].map((state) => ({ state, turn: 1, kind: 'x' }));
+    expect(gradedDecisions(all, [7, 9])).toEqual({ decisions: [all[0], all[3]], numbers: [0, 3] });
+    expect(gradedDecisions(all, []).numbers).toEqual([0, 1, 2, 3]);
   });
 });

@@ -6,8 +6,8 @@ import type { RoomConnection } from '@platform/net/useRoom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameRecord } from '../types';
 import { Bots, LEVELS, moveDelay, safeMove, type BotMove, type Level } from './bots';
-import { forgetGame, saveFinished, saveGame, savedGame } from './saved';
-import { Table, type Move, type TableView } from './table';
+import { declinesOffers, forgetGame, saveFinished, saveGame, savedGame, setDeclinesOffers } from './saved';
+import { offerToAnswer, Table, type Move, type TableView } from './table';
 
 /** The person always sits here; who starts is drawn. */
 export const HUMAN = 0;
@@ -31,12 +31,18 @@ export interface Play {
   start: (level: Level) => void;
   leave: () => void;
   record: () => GameRecord | null;
+  /** The bots' offers are declined at once, without asking the person. */
+  autoDecline: { on: boolean; set: (on: boolean) => void };
 }
 
 export function usePlay(loadRules: () => Promise<BufferSource>): Play {
   const table = useRef<Table | null>(null);
   const bots = useRef<Bots | null>(null);
   const level = useRef<Level>('normal');
+  const declining = useRef(declinesOffers());
+  /** The answers given for the person in this game, by event of the record. */
+  const declined = useRef<number[]>([]);
+  const [autoDeclines, setAutoDeclines] = useState(declining.current);
   const [view, setView] = useState<TableView | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState('');
@@ -51,12 +57,16 @@ export function usePlay(loadRules: () => Promise<BufferSource>): Play {
   const show = useCallback(() => {
     const t = table.current;
     if (!t) return;
+    if (declining.current && offerToAnswer(t.view(HUMAN), HUMAN)) {
+      declined.current.push(t.record().events.length);
+      t.act(HUMAN, { action: 'respond_trade', payload: { accept: false } });
+    }
     const record = t.record();
     if (record.result) {
-      saveFinished(record);
+      saveFinished(record, declined.current);
       forgetGame();
     } else {
-      saveGame({ record, level: level.current });
+      saveGame({ record, level: level.current, declined: declined.current });
     }
     setView(asShown(t.view(HUMAN)));
   }, []);
@@ -76,6 +86,7 @@ export function usePlay(loadRules: () => Promise<BufferSource>): Play {
           try {
             loaded.resume(saved.record);
             level.current = saved.level;
+            declined.current = saved.declined ?? [];
             show();
           } catch {
             forgetGame(); // from another version of the rules: better a new game than none
@@ -93,11 +104,22 @@ export function usePlay(loadRules: () => Promise<BufferSource>): Play {
   const start = useCallback(
     (chosen: Level) => {
       level.current = chosen;
+      declined.current = [];
       const bot = LEVELS[chosen].recordLevel;
       const id = Math.random().toString(36).slice(2, 8).toUpperCase();
       table.current?.open(id, [{ name: 'You' }, ...BOT_NAMES.map((name) => ({ name, bot }))]);
       setError(null);
       show();
+    },
+    [show],
+  );
+
+  const setAutoDecline = useCallback(
+    (on: boolean) => {
+      declining.current = on;
+      setAutoDeclines(on);
+      setDeclinesOffers(on);
+      if (table.current?.view(HUMAN).public.status === 'playing') show(); // an offer on the table is answered too
     },
     [show],
   );
@@ -164,5 +186,5 @@ export function usePlay(loadRules: () => Promise<BufferSource>): Play {
     send,
     sendChat: null,
   };
-  return { room, failed, loading, start, leave, record: () => table.current?.record() ?? null };
+  return { room, failed, loading, start, leave, record: () => table.current?.record() ?? null, autoDecline: { on: autoDeclines, set: setAutoDecline } };
 }

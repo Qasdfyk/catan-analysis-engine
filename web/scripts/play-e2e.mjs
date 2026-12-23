@@ -5,7 +5,8 @@
 //
 // Serves web/dist itself; BASE_URL tests another address instead (the live
 // page, a dev server). The normal game is played on a phone's screen, the hard
-// one on a desktop's. Uses the Playwright of catan-project's e2e folder next
+// one on a desktop's. The phone keeps the default, where the page declines the
+// bots' offers; the desktop turns that off and answers them. Uses the Playwright of catan-project's e2e folder next
 // to this repo. Fails on any console error: a refused move of a bot is one.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -75,6 +76,7 @@ async function playGame(level) {
       for (const more of await panel.getByRole('button', { name: /more$/ }).all()) if (await more.isEnabled()) return click(more);
     }
     const offer = page.getByRole('region', { name: 'Trade offer' });
+    if ((await offer.count()) > 0) offers += 1;
     if ((await offer.getByRole('button', { name: 'Accept' }).count()) > 0 && (await offer.getByRole('button', { pressed: true }).count()) === 0) {
       return (await click(offer.getByRole('button', { name: 'Accept' }))) || click(offer.getByRole('button', { name: 'Decline' }));
     }
@@ -91,6 +93,11 @@ async function playGame(level) {
   await page.getByRole('radio', { name: level === 'hard' ? /^Hard/ : /^Normal/ }).check();
   await button('Start the game').click();
   await page.getByTestId('instruction').waitFor();
+  const answers = level === 'hard';
+  const declining = page.getByRole('switch', { name: /Decline trade offers/ });
+  assert.equal(await declining.isChecked(), true, 'offers are not declined by default');
+  if (answers) await declining.uncheck();
+  let offers = 0;
   const over = page.getByRole('dialog', { name: 'Game over' });
   let steps = 0;
   let reloaded = false;
@@ -113,6 +120,9 @@ async function playGame(level) {
     }
   }
   await shot('play-over');
+  assert.equal(offers > 0, answers, answers ? 'no bot offered a trade' : 'an offer was shown though they are declined');
+  const declined = JSON.parse(await page.evaluate(() => localStorage.getItem('catan-play:finished-declined')));
+  assert.equal(declined.length > 0, !answers, `${declined.length} answers given for the person`);
   const record = JSON.parse(await page.evaluate(() => localStorage.getItem('catan-play:finished')));
   if (SHOTS) writeFileSync(`${SHOTS}/${level}-record.json`, JSON.stringify(record));
   console.log(`${level}: ${record.events.length} events, points ${record.result.victory_points}, seat ${record.result.winner_seat} won`);

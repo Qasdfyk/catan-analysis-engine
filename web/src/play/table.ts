@@ -29,6 +29,12 @@ export interface Seat {
   bot?: string;
 }
 
+/** Someone offers a trade that `seat` has not answered yet. */
+export function offerToAnswer(view: TableView, seat: number): boolean {
+  const offer = view.public.game?.trade_offer;
+  return !!offer && offer.proposer_seat !== seat && ![...offer.accepted_seats, ...offer.declined_seats].includes(seat);
+}
+
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, '+00:00');
 /** A whole number JSON carries exactly. */
 const newSeed = () => {
