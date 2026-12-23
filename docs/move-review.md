@@ -25,7 +25,15 @@ So the decisions of a turn are settled together (`settle_turns` in `review.hpp`)
 
 The last decision of a turn is settled first and the rest follow backwards, so a plan of four moves is judged by where it ends. A loss can only fall this way, never grow. What the player then failed to do is still counted, once, at the decision where they failed to do it.
 
-<!-- settle-numbers -->
+On the 80 games of [accuracy.md](accuracy.md#checked-on-games-between-bot-levels-validation-e) (15 331 decisions after the setup), per player and game:
+
+| | set 1, each move alone | set 1, whole turns | set 2, each move alone | set 2, whole turns |
+|---|---:|---:|---:|---:|
+| inaccuracies | 2.24 | 1.62 | 2.30 | 1.64 |
+| mistakes | 1.88 | 1.16 | 1.73 | 1.19 |
+| blunders | 1.13 | 0.62 | 0.79 | 0.45 |
+
+So four in ten of the blunders were the hard bot's, not the player's. The value taken is the larger of two noisy ones, which errs in the player's favour: a move can come out a little better than the "best" one, and the mean loss printed by `catan_review` is no longer a measure of anything by itself. For an accusation that is the right side to err on. The checks below grade single positions, where there is no turn to settle; `--unsettled` turns settling off.
 
 ## Loss, error and grade
 
@@ -129,7 +137,7 @@ Each is given only when the difference is clear of the noise.
 
 A reason states what the moves do or what was counted, never more: the grade comes from the playouts alone, and a template must not claim what they did not measure. When the pips say the robber was placed well, the text says so and that the playouts favour the other hex for what follows. Words, not the facts, are left to the page.
 
-<!-- why-numbers -->
+On the same 80 games, over the 1 068 inaccuracies or worse: later 38%, enables 11%, road_spot 10%, trade 10%, robber 9%, road_length 7%, ended_turn 5%, dev_card 5%, the rest 5%. "Later" used to mean that the review had nothing to say. Now all but one of those have a measured fact to give.
 
 ## On the page
 
