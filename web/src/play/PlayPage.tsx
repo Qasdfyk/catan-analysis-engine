@@ -43,6 +43,7 @@ export function PlayPage() {
       mine={mine}
       room={play.room}
       onReview={openReview}
+      autoDecline={play.autoDecline}
       menu={<Leave onLeave={play.leave} over={state.status === 'finished'} />}
       gameOver={(winner, close) => (
         <GameOver winner={winner} players={state.players as Player[]} onClose={close} onNewGame={play.leave} />

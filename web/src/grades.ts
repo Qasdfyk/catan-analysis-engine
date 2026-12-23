@@ -177,6 +177,12 @@ export function settled(raw: (MoveReview | undefined)[], settle: (reviews: strin
   return out;
 }
 
+/** The decisions left after `skip`, with their numbers in the full list. */
+export function gradedDecisions(all: Decision[], skip: readonly number[]): { decisions: Decision[]; numbers: number[] } {
+  const numbers = all.map((_, k) => k).filter((k) => !skip.includes(all[k].state));
+  return { numbers, decisions: numbers.map((k) => all[k]) };
+}
+
 // --- Running it ----------------------------------------------------------------
 
 function spawn(): Worker {
@@ -185,25 +191,30 @@ function spawn(): Worker {
 
 // Reviews already computed, as the workers sent them, per record and seat, while the page lives.
 interface Kept {
+  /** The worker's number of each decision: it counts the skipped ones too. */
+  numbers: number[];
   decisions: Decision[];
   raw: (MoveReview | undefined)[];
   seconds: number;
 }
 const kept = new Map<string, Kept>();
+const NOTHING: readonly number[] = [];
 const keyOf = (text: string, seat: number) => `${seat}:${text.length}:${text.slice(0, 64)}:${text.slice(-256)}`;
 
 /**
  * Grades every decision of `seat` in a record in the background as soon as
- * it opens. Another seat stops the workers of the old one; what they had
+ * it opens, except those at the events in `skip`: answers the play page gave
+ * for the person. They are answers to someone else's offer, outside the
+ * player's own turn, so no other decision settles with them. Another seat stops the workers of the old one; what they had
  * finished is kept.
  */
-export function useMoveGrades(recordText: string | null, seat: number): GradeRun | null {
+export function useMoveGrades(recordText: string | null, seat: number, skip: readonly number[] = NOTHING): GradeRun | null {
   const [run, setRun] = useState<GradeRun | null>(null);
 
   useEffect(() => {
     setRun(null);
     if (!recordText) return;
-    const key = keyOf(recordText, seat);
+    const key = `${skip.length}:${keyOf(recordText, seat)}`;
     let live: Kept | null = kept.get(key) ?? null;
     const before = live?.seconds ?? 0;
     const isDone = () => !!live && live.raw.filter(Boolean).length === live.decisions.length;
@@ -240,7 +251,7 @@ export function useMoveGrades(recordText: string | null, seat: number): GradeRun
       stop();
     };
     const give = (w: Worker) => {
-      if (next < order.length) w.postMessage({ k: order[next++], seed: REVIEW_SEED, budget: BUDGET });
+      if (live && next < order.length) w.postMessage({ k: live.numbers[order[next++]], seed: REVIEW_SEED, budget: BUDGET });
     };
 
     if (workers.length === 0) publish();
@@ -255,7 +266,8 @@ export function useMoveGrades(recordText: string | null, seat: number): GradeRun
         if (typeof data.error === 'string') return fail(data.error);
         if (data.decisions) {
           if (!live) {
-            live = { decisions: data.decisions, raw: [], seconds: 0 };
+            const graded = gradedDecisions(data.decisions, skip);
+            live = { ...graded, raw: [], seconds: 0 };
             kept.set(key, live);
           }
           const { raw } = live;
@@ -266,7 +278,7 @@ export function useMoveGrades(recordText: string | null, seat: number): GradeRun
           return;
         }
         if (data.review && data.k !== undefined && live) {
-          live.raw[data.k] = data.review;
+          live.raw[live.numbers.indexOf(data.k)] = data.review;
           live.seconds = before + (performance.now() - t0) / 1000;
           publish();
           if (isDone()) stop();
@@ -280,7 +292,7 @@ export function useMoveGrades(recordText: string | null, seat: number): GradeRun
       stop();
       cancelAnimationFrame(frame);
     };
-  }, [recordText, seat]);
+  }, [recordText, seat, skip]);
 
   return run;
 }

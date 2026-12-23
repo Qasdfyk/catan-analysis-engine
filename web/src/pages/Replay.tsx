@@ -19,7 +19,7 @@ import { expectsHandoff, receiveFromOpener } from '../handoff';
 import { useOpenGame, usePlayback } from '../hooks';
 import { reviewSeat, runnerUp, turnStart } from '../nav';
 import type { GameRecord } from '../types';
-import { expectsPlayed, finishedGame } from '../play/saved';
+import { expectsPlayed, finishedDeclined, finishedGame } from '../play/saved';
 import { REPO_URL } from '../facts';
 
 const SPEEDS = [0.5, 1, 2, 4];
@@ -29,6 +29,8 @@ interface Source {
   label: string;
   /** The seat to review: the player who asked for it (from the game page), or the example's. */
   seat?: number;
+  /** Events the play page answered for the person: they get no grade. */
+  skip?: number[];
 }
 
 /** An example game opens on the player who came closest without winning: the most to learn from. */
@@ -51,7 +53,7 @@ export function Replay() {
   // The setup review, in its own workers, also from the start.
   const setup = useSetupReview(game ? (source?.text ?? null) : null, focus);
   // Every decision of the player in focus graded, also from the start.
-  const grades = useMoveGrades(game ? (source?.text ?? null) : null, focus);
+  const grades = useMoveGrades(game ? (source?.text ?? null) : null, focus, focus === source?.seat ? source.skip : undefined);
   const marks = useMemo(() => byEvent(grades), [grades]);
 
   // Opened by the game page ("Review this game"): wait for its record.
@@ -65,7 +67,7 @@ export function Replay() {
       );
     const played = expectsPlayed(location.hash) ? finishedGame() : null;
     if (played) {
-      setSource({ text: played, label: 'Your game', seat: 0 });
+      setSource({ text: played, label: 'Your game', seat: 0, skip: finishedDeclined() });
       return;
     }
     if (!expectsHandoff(location.hash)) {
@@ -349,6 +351,7 @@ function Method() {
           A turn is judged as a whole: if you made the strong move a step later in the same turn, the step before it is not held against
           you.
         </li>
+        <li>Offers the game declined for you are not graded: they were not your decisions.</li>
         <li>
           Accuracy sums the game up on a scale of 100, with lichess's formula. A chess score and a Catan score do not compare.
         </li>

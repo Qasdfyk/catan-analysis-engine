@@ -64,6 +64,7 @@ PlayPage (React)  ── action ──►  Table (Rust rules, WebAssembly)  ─�
 - **The screen is catan-project's `GameScreen`**, through the same `@platform` alias as the board.
 - **The bots run in a Web Worker**, so a searching bot never freezes the page. A worker gets the game's record and answers with a move (`tableMove` in `wasm/bindings.cpp`). Both levels know only what their seat could see.
 - **Levels.** Normal is the hard bot of catan-project with manners ([zoo.md](zoo.md)); hard is the searching bot ([mcts.md](mcts.md)).
+- **Offers are declined for the person** unless they turn it off in the side panel: three bots make a lot of them, and a first game should not be a row of popups. `usePlay.ts` answers before the screen shows the offer and notes the event, and the review leaves those answers out: they are not decisions of the person. The person's own offers work either way.
 - **A game survives a reload**: its record is in `localStorage` and is replayed when the page opens. After the end, "Review this game" opens `#/replay?from=play`, which reads the finished record from the same place.
 
 `web/scripts/play-e2e.mjs` plays a whole game on both levels in a headless browser, reloads in the middle, opens the review and fails on any error in the console. `scripts/check.sh` runs it.
