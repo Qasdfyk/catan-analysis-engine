@@ -2,12 +2,12 @@
 
 // Golden positions (set B of docs/benchmarks.md): decisions from real games
 // of the platform, each labelled once by a deep Monte Carlo analysis and
-// frozen. Step 13 (grading moves) and later the network are checked against
-// them: the chance to win of a position, and how much each move loses
+// frozen. Step 13 (grading moves) is checked against them: the chance to win of a position, and how much each move loses
 // against the best one.
 //
 // A label is the chance to win after each move the searching bot would
-// consider (mcts.hpp, search_candidates), measured the way the setup review
+// consider (mcts.hpp, search_candidates; answer_candidates below for the
+// answers it does not search), measured the way the setup review
 // measures corners (setup_review.hpp):
 //
 //   halving   every move gets `first_playouts` playouts, the better half
@@ -45,6 +45,10 @@ struct GoldenConfig {
   std::uint64_t seed = 1;
 };
 
+// Where points come from.
+enum class PointSource : std::uint8_t { kSettlements, kCities, kLongestRoad, kLargestArmy, kVictoryCards };
+inline constexpr int kPointSourceCount = 5;
+
 struct GoldenMove {
   Action action;
   WinCounts halving;
@@ -57,6 +61,9 @@ struct GoldenMove {
   // wins on the spot (review.cpp's "why" uses it).
   int confirm_now = 0;
   bool finalist = false;
+  // What the seat's points were made of when the confirmation playouts
+  // ended, summed over them (review.cpp's "why" says what a move leads to).
+  std::array<int, kPointSourceCount> confirm_points{};
 };
 
 struct GoldenLabel {
@@ -65,6 +72,14 @@ struct GoldenLabel {
   int played = -1;  // the move the player made, -1 if none or not a candidate
   long long playouts = 0;
 };
+
+// The answers of a seat that is not on its turn, or owes a discard: accept
+// or decline an open offer it can pay for, or every way to discard (at most
+// kDiscardsConsidered, the ones that leave the seat closest to building).
+// Empty where the seat has no such choice. The search leaves these to its
+// zoo bot, so search_candidates does not list them.
+inline constexpr int kDiscardsConsidered = 24;
+[[nodiscard]] std::vector<Action> answer_candidates(const Game& game, int seat);
 
 // Labels the decision of `seat` in `truth`, seen with `known`
 // (HandBelief::known[seat]) and the table memory. `played` is the move made

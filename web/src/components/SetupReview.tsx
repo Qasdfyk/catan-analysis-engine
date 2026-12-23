@@ -5,7 +5,8 @@
 import { useState } from 'react';
 import { HEX_SIZE, getVertexCoords } from '@platform/utils/hexLayout';
 import { PLAYER_COLORS } from '@platform/utils/labels';
-import { bestValue, BUDGET, heatColor, verdict, type Review, type SetupMove, type SetupRun } from '../setup';
+import { bestValue, heatColor, verdict, type Review, type SetupMove, type SetupRun } from '../setup';
+import { possessive } from '../events';
 import type { RecordPlayer, Topology } from '../types';
 import { position } from '../view';
 import { fmt } from './Charts';
@@ -55,7 +56,7 @@ export function SetupHeat({ review, move, topo, players }: { review: Review; mov
   );
 }
 
-const VERDICT = { best: 'best', noise: 'within noise', loss: 'loses' } as const;
+const VERDICT = { best: 'best', noise: 'about as good', loss: 'loses' } as const;
 
 /**
  * The settlements of the setup: the corner played, the best one, the loss, a
@@ -78,19 +79,12 @@ export function SetupPanel({
   const [everyone, setEveryone] = useState(false);
   if (!run) return null;
   const done = run.reviews.filter((r) => r?.done).length;
-  const playouts = run.reviews.reduce((a, r) => a + (r?.playouts ?? 0), 0);
   return (
     <div className="panel chart-panel setup-panel">
       <div className="chart-head">
-        <h3>{everyone ? 'Initial placement' : `${seatName(players, focus)}'s initial placement`}</h3>
+        <h3>{everyone ? 'Opening settlements' : `${possessive(seatName(players, focus))} opening settlements`}</h3>
         <span className="muted small">
-          {run.error
-            ? run.error
-            : run.precomputed
-              ? `${fmt(playouts)} playouts, computed ahead by the same engine`
-            : done < run.moves.length
-              ? `reviewing… ${done} of ${run.moves.length} settlements · ${fmt(playouts)} playouts`
-              : `${fmt(playouts)} playouts in ${run.seconds.toFixed(1)} s on ${run.workers} workers`}
+          {run.error || (done < run.moves.length ? `comparing… ${done} of ${run.moves.length}` : '')}
         </span>
       </div>
       <table className="setup-table">
@@ -99,7 +93,7 @@ export function SetupPanel({
             <th>Player</th>
             <th className="num">Played</th>
             <th className="num">Best</th>
-            <th className="num">Loss (pp)</th>
+            <th className="num">Lost</th>
             <th />
           </tr>
         </thead>
@@ -135,14 +129,7 @@ export function SetupPanel({
       <label className="small muted check">
         <input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} /> all players
       </label>
-      <p className="muted small chart-note">
-        For each settlement of the setup, every corner the player could have taken is played out to the end by
-        MAP-Elites bots. Successive halving gives every corner {BUDGET.first} playouts, keeps the better half and
-        doubles theirs, until {BUDGET.finalists} are left (plus the corner played); then fresh {fmt(BUDGET.confirm)}{' '}
-        playouts each decide the loss, so the best corner is not flattered by the noise that picked it. ± is the 95%
-        interval. On the board: green is as good as the best, red 15 points or more behind; the ring marks the corner
-        played, the dashed ring the best one, numbers the finalists' chances.
-      </p>
+      <p className="muted small chart-note">Every corner a player could have taken, compared. Click a row to see the corners on the board.</p>
     </div>
   );
 }

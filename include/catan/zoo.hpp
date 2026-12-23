@@ -114,7 +114,18 @@ struct ZooTrading {
   // 2 also refuses anyone ahead of itself and never confirms its own offer
   // with them
   int embargo = 1;
+  // How the bot treats the people at a real table. Off in playouts, where the
+  // other bots do not mind, so every number measured before it still holds.
+  // On, for the bots a person plays against (table_bot()):
+  //  - an offer nobody took is not made again for kOfferPause rounds;
+  //  - it takes a trade that gives it more cards than it costs, if its goal
+  //    comes no further away and its hand stays within the discard limit;
+  //  - of the players who accept its offer it picks the least dangerous one,
+  //    and it does not feed anyone two points from winning;
+  //  - it does not spend a big hand on a road that leads to no free corner.
+  bool manners = false;
 };
+inline constexpr int kOfferPause = 3;
 
 struct ZooBot {
   Archetype archetype = Archetype::kBalanced;
@@ -140,6 +151,9 @@ struct ZooBot {
 // The hard level: zoo balanced, fair, no shaking.
 [[nodiscard]] ZooBot hard_bot();
 
+// The hard level with manners: what plays against people.
+[[nodiscard]] ZooBot table_bot();
+
 // A bot drawn like a `zoo` seat of the platform's tournament: archetype,
 // personality and weight seed uniformly at random.
 [[nodiscard]] ZooBot random_zoo_bot(Rng& rng);
@@ -160,6 +174,18 @@ struct TableMemory {
   // Every settlement ever built, in order (a city stays where it was).
   std::array<std::int8_t, kMaxPlayers * kMaxSettlements * 2> built{};
   int built_count = 0;
+  // The last offers of each seat that led to no trade, newest last (for
+  // ZooTrading::manners). An offer goes in when it is made and comes out
+  // when it is confirmed. give and get are resources; -1 for an offer of
+  // anything but one card for one card.
+  struct Unmet {
+    std::int16_t turn = -1;
+    std::int8_t give = -1;
+    std::int8_t get = -1;
+  };
+  // Two offers a turn, over the turns of kOfferPause rounds and this one.
+  static constexpr int kUnmetKept = 2 * 4;
+  std::array<std::array<Unmet, kUnmetKept>, kMaxPlayers> unmet{};
 
   // Brings the memory up to the game: forgets the turn when a new one began.
   void sync(const Game& game) noexcept;

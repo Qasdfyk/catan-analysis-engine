@@ -39,6 +39,9 @@ const review = (over: Partial<MoveReview>): MoveReview => ({
   played_now: 0,
   candidates: 4,
   playouts: 2000,
+  confirmed: 800,
+  leads_on: false,
+  settled: false,
   why: null,
   ...over,
 });
@@ -58,7 +61,7 @@ describe('move phrases', () => {
     expect(actionText({ kind: 'upgrade_city', target: 0 }, names)).toMatch(/^a city on /);
     expect(actionText({ kind: 'steal', target: 1 }, names)).toBe('stealing from Ada');
     expect(actionText({ kind: 'trade_with_bank', first: 'wood', second: 'ore' }, names)).toBe('trading wood for ore with the bank');
-    expect(actionText({ kind: 'offer_trade', give: { wood: 1 }, get: { ore: 1 } }, names)).toBe('offering 1 wood for 1 ore');
+    expect(actionText({ kind: 'offer_trade', give: [1, 0, 0, 0, 0], get: [0, 0, 0, 0, 1] }, names)).toBe('offering 1 wood for 1 ore');
     expect(actionText({ kind: 'end_turn' }, names)).toBe('ending the turn');
   });
 });
@@ -70,7 +73,7 @@ describe('why', () => {
 
   it('names a win on the spot', () => {
     const r = review({ grade: 'blunder', best: { kind: 'upgrade_city', target: 0 }, why: { kind: 'wins_now', best_now: 1, played_now: 0 } });
-    expect(whyText(r, names)).toMatch(/^A city on .* wins the game this turn in 100% of the playouts; your move cannot win it this turn\.$/);
+    expect(whyText(r, names)).toMatch(/^A city on .* wins the game this turn in 100% of the playouts; their move cannot win it this turn\.$/);
   });
 
   it('says whose pips the robber takes, and never claims what the pips do not show', () => {
@@ -79,13 +82,13 @@ describe('why', () => {
       best: { kind: 'move_robber', target: 5 },
       why: { kind: 'robber', best_hex: 5, played_hex: 18, best_blocks: [0, 8, 0, 0], played_blocks: [0, 3, 0, 0], leader: 1 },
     });
-    expect(whyText(leader, names)).toContain('takes 8 pips from Ada, the leader; yours took 3.');
+    expect(whyText(leader, names)).toContain('takes 8 pips from Ada, the leader; theirs took 3.');
     const worseByPips = review({
       grade: 'inaccuracy',
       best: { kind: 'move_robber', target: 5 },
       why: { kind: 'robber', best_hex: 5, played_hex: 18, best_blocks: [0, 0, 6, 3], played_blocks: [0, 10, 0, 10], leader: 1 },
     });
-    expect(whyText(worseByPips, names)).toMatch(/^By pips your hex was no worse: it blocked 20 of your opponents' pips, .* would block 3\./);
+    expect(whyText(worseByPips, names)).toMatch(/^By pips their hex was no worse: it blocked 20 of their opponents' pips, .* would block 3\./);
   });
 
   it('lists what a trade pays for', () => {
@@ -94,7 +97,30 @@ describe('why', () => {
       best: { kind: 'trade_with_bank', first: 'brick', second: 'sheep' },
       why: { kind: 'enables', builds: ['city', 'development card'] },
     });
-    expect(whyText(r, names)).toBe('After trading brick for sheep with the bank you can pay for a city or a development card; after your move you cannot.');
+    expect(whyText(r, names)).toBe('After trading brick for sheep with the bank Boole can pay for a city or a development card; after their move Boole cannot.');
+  });
+});
+
+describe('who the reasons speak to', () => {
+  const why = {
+    kind: 'later' as const,
+    shift: { source: 'cities' as const, best: 1.4, played: 1.1 },
+    rival: { seat: 0, best: 0.2, played: 0.3 },
+  };
+  const played = (seat: number): Names => ({ ...names, players: names.players.map((p) => (p.seat === seat ? { ...p, name: 'You' } : p)) });
+
+  it('to the player, when it is their review', () => {
+    expect(whyText(review({ why }), played(2))).toBe(
+      'You end up with 1.1 cities on average instead of 1.4, and Alice wins 30% of the playouts instead of 20%.',
+    );
+  });
+
+  it('about a bot by its name, and to the person as its opponent', () => {
+    expect(whyText(review({ why }), played(0))).toBe(
+      'Boole ends up with 1.1 cities on average instead of 1.4, and you win 30% of the playouts instead of 20%.',
+    );
+    expect(whyText(review({ why: { kind: 'later', rival: why.rival } }), played(0))).toBe('You win 30% of the playouts instead of 20%.');
+    expect(actionText({ kind: 'steal', target: 0 }, played(0))).toBe('stealing from you');
   });
 });
 
@@ -113,10 +139,9 @@ describe('grades on the page', () => {
     expect(worstMoves(run).map((r) => r.state)).toEqual([20, 30]);
   });
 
-  it('finds the move just made, else the one about to be made', () => {
-    expect(reviewAt(run, 21)).toEqual({ review: run.reviews[1], made: true });
-    expect(reviewAt(run, 20)).toEqual({ review: run.reviews[1], made: false });
-    expect(reviewAt(run, 25)).toBeNull();
+  it('finds the move just made', () => {
+    expect(reviewAt(run, 21)).toBe(run.reviews[1]);
+    expect(reviewAt(run, 20)).toBeNull();
     expect([...byEvent(run).keys()]).toEqual([10, 20, 30]);
   });
 });

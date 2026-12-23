@@ -23,6 +23,10 @@ declare module '@engine' {
     topologyJson(): string;
     /** "" on success, else why the archive was refused. */
     setElites(json: string): string;
+    /** Reviews of one player in the order of the game (a JSON array of reviewMove's answers), settled turn by turn. */
+    settleReviews(reviews: string): string;
+    /** The next move of a bot in a running game, "null" while it waits for the person (bots.ts). */
+    tableMove(recordText: string, human: number, iterations: number, milliseconds: number, seed: number): string;
     selfplay(games: number, players: number, seed: number): string;
     zooSelfplay(games: number, players: number, seed: number): string;
   }

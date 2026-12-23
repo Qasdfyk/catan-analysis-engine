@@ -230,6 +230,13 @@ PlayerSpec parse_player(const std::string& text) {
     p.bridge_player = text == "catanatron" ? "alphabeta" : "weighted";
     return p;
   }
+  // The searching bot with manners, as people meet it.
+  if (text.rfind("table-mcts:", 0) == 0) {
+    p.kind = PlayerSpec::Kind::kMcts;
+    p.iterations = std::max(1, std::atoi(text.c_str() + 11));
+    p.bot = cae::table_bot();
+    return p;
+  }
   if (text == "mcts" || text.rfind("mcts:", 0) == 0) {
     p.kind = PlayerSpec::Kind::kMcts;
     if (text.size() > 5) p.iterations = std::max(1, std::atoi(text.c_str() + 5));

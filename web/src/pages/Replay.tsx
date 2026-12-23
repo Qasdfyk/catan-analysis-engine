@@ -1,31 +1,38 @@
-// The replay viewer: open a record (a file, an example, or the game the
-// opening page hands over), step through it by hand or let it play.
+// The review: a finished game (the one just played, a file, an example, or
+// the one another page hands over) step by step, with every decision of one
+// player graded.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { readRecord } from '../adapters';
 import { GameBoard } from '../components/GameBoard';
-import { MoveLog, Players, Status } from '../components/GamePanels';
+import { MoveLog, Scoreboard } from '../components/GamePanels';
+import { Summary } from '../components/Summary';
 import { LuckPanel, WinChart } from '../components/WinChances';
 import { useWinChances } from '../chances';
 import { SetupHeat, SetupPanel } from '../components/SetupReview';
-import { BestMoveSpot, MoveReviewPanel } from '../components/MoveReview';
+import { BestMoveSpot, MoveCard } from '../components/MoveReview';
 import { byEvent, useMoveGrades } from '../grades';
 import { PLAYER_COLORS } from '@platform/utils/labels';
 import { focusMove, useSetupReview } from '../setup';
 import { EXAMPLES, exampleRecord } from '../engine';
 import { expectsHandoff, receiveFromOpener } from '../handoff';
 import { useOpenGame, usePlayback } from '../hooks';
-import { reviewSeat, turnStart } from '../nav';
-import { seatName } from '../components/GamePanels';
+import { reviewSeat, runnerUp, turnStart } from '../nav';
+import type { GameRecord } from '../types';
+import { expectsPlayed, finishedGame } from '../play/saved';
+import { REPO_URL } from '../facts';
 
 const SPEEDS = [0.5, 1, 2, 4];
 
 interface Source {
   text: string;
   label: string;
-  /** The seat of the player who asked for the review (from the game page). */
+  /** The seat to review: the player who asked for it (from the game page), or the example's. */
   seat?: number;
 }
+
+/** An example game opens on the player who came closest without winning: the most to learn from. */
+const example = (text: string, label: string): Source => ({ text, label, seat: runnerUp(JSON.parse(text) as GameRecord) });
 
 export function Replay() {
   const [source, setSource] = useState<Source | null>(null);
@@ -37,6 +44,7 @@ export function Replay() {
   const [picked, setPicked] = useState<number | null>(null);
   useEffect(() => setPicked(null), [source]);
   const focus = picked ?? (game ? reviewSeat(game.record.players, source?.seat) : 0);
+  const board = useRef<HTMLElement>(null);
   const { pos, go, playing, setPlaying, speed, setSpeed } = playback;
   // Monte Carlo in Web Workers, started as soon as a record opens.
   const chances = useWinChances(game ? (source?.text ?? null) : null);
@@ -52,9 +60,14 @@ export function Replay() {
   useEffect(() => {
     const showExample = () =>
       exampleRecord().then(
-        (text) => setSource((s) => s ?? { text, label: EXAMPLES[0].label }),
+        (text) => setSource((s) => s ?? example(text, EXAMPLES[0].label)),
         (e) => setMessage(`Cannot load the example game: ${e.message}`),
       );
+    const played = expectsPlayed(location.hash) ? finishedGame() : null;
+    if (played) {
+      setSource({ text: played, label: 'Your game', seat: 0 });
+      return;
+    }
     if (!expectsHandoff(location.hash)) {
       void showExample();
       return;
@@ -168,23 +181,24 @@ export function Replay() {
 
   const shownError = message || (error && `${source?.label}: ${error}`) || (game?.error && `${source?.label}: the engine stopped early: ${game.error}`);
 
+  const names = game && topo ? { players: game.record.players, board: game.board, topo } : null;
+  const reviewed = grades?.seat === focus ? grades : null;
+  // On a phone the board may be out of sight when something above or below it is clicked.
+  const show = (to: number) => {
+    step(to);
+    board.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Replay</h1>
-          <p className="lede">
-            Step through a finished game, rebuilt state by state by the engine in WebAssembly: each player's chance to win,
-            and every decision of the player under review graded against the best move.
-          </p>
-        </div>
+      <div className="review-bar">
+        <h1>{source?.label === 'Your game' ? 'Your game, reviewed' : 'Game review'}</h1>
         <div className="open">
-          <label
-            className="button primary"
-            htmlFor="file"
-            title="A .json or .json.gz record that catan-project saves after every game; you can also drop one anywhere on the page"
-          >
-            Open a game record…
+          <a className="button primary" href="./play.html">
+            Play a game
+          </a>
+          <label className="button" htmlFor="file" title="A .json or .json.gz record of catan-project; you can also drop one anywhere on the page">
+            Open a file
           </label>
           <input
             id="file"
@@ -201,19 +215,19 @@ export function Replay() {
             aria-label="Example games"
             value=""
             onChange={(e) => {
-              const example = EXAMPLES.find((x) => x.file === e.target.value);
-              if (!example) return;
-              exampleRecord(example.file).then(
+              const picked = EXAMPLES.find((x) => x.file === e.target.value);
+              if (!picked) return;
+              exampleRecord(picked.file).then(
                 (text) => {
-                  setSource({ text, label: example.label });
+                  setSource(example(text, picked.label));
                   setMessage('');
                 },
-                (err) => setMessage(`Cannot load ${example.label}: ${err.message}`),
+                (err) => setMessage(`Cannot load ${picked.label}: ${err.message}`),
               );
             }}
           >
             <option value="" disabled>
-              Example games…
+              Example games
             </option>
             {EXAMPLES.map((x) => (
               <option key={x.file} value={x.file}>
@@ -221,74 +235,71 @@ export function Replay() {
               </option>
             ))}
           </select>
-          {game && (
-            <label className="focus-pick small muted">
-              Review for
-              <select value={focus} onChange={(e) => setPicked(Number(e.target.value))} aria-label="Whose review">
-                {game.record.players.map((p) => (
-                  <option key={p.seat} value={p.seat}>
-                    {seatName(game.record.players, p.seat)}
-                    {p.kind === 'bot' ? ' (bot)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
         </div>
       </div>
 
-      {shownError && (
+      {(shownError || grades?.error || setup?.error || chances?.error) && (
         <p className="message error" role="status">
-          {shownError}
+          {shownError || `The review stopped: ${grades?.error || setup?.error || chances?.error}`}
         </p>
       )}
 
-      {game && topo ? (
-        <div className="viewer">
-          <section className="board-pane">
-            <GameBoard game={game} topo={topo} pos={pos} overlay={heat()} />
-            <div className="controls">
-              <button type="button" title="Start (Home)" onClick={() => step(0)}>
-                ⏮
-              </button>
-              <button type="button" title="Previous turn (Page Up)" onClick={() => step(turnStart(game.record.events, pos, -1))}>
-                ⏪
-              </button>
-              <button type="button" title="Previous move (←)" onClick={() => step(pos - 1)}>
-                ◀
-              </button>
-              <button type="button" className="play" title="Play / pause (Space)" onClick={togglePlay}>
-                {playing ? '❚❚' : '▶'}
-              </button>
-              <button type="button" title="Next move (→)" onClick={() => step(pos + 1)}>
-                ▶❘
-              </button>
-              <button type="button" title="Next turn (Page Down)" onClick={() => step(turnStart(game.record.events, pos, 1))}>
-                ⏩
-              </button>
-              <button type="button" title="End (End)" onClick={() => step(Infinity)}>
-                ⏭
-              </button>
-              <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Playback speed">
-                {SPEEDS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}×
-                  </option>
-                ))}
-              </select>
-            </div>
-            <input
-              className="scrubber"
-              type="range"
-              min={0}
-              max={game.stateCount - 1}
-              value={pos}
-              aria-label="Move"
-              onChange={(e) => step(Number(e.target.value))}
-            />
-            <p className="position">
-              Move {pos} of {game.stateCount - 1} · turn {game.state(pos).turn} · {source?.label}
-            </p>
+      {game && topo && names ? (
+        <>
+          <Summary
+            record={game.record}
+            names={names}
+            focus={focus}
+            chances={chances}
+            setup={setup}
+            grades={reviewed}
+            pos={pos}
+            onSeek={show}
+          />
+          <div className="viewer">
+            <section className="board-pane" ref={board}>
+              <GameBoard game={game} topo={topo} pos={pos} overlay={heat()} />
+              <div className="controls">
+                <button type="button" title="Start (Home)" aria-label="Start" className="wide-only" onClick={() => step(0)}>
+                  ⏮
+                </button>
+                <button type="button" title="Previous turn (Page Up)" aria-label="Previous turn" onClick={() => step(turnStart(game.record.events, pos, -1))}>
+                  ⏪
+                </button>
+                <button type="button" title="Previous move (←)" aria-label="Previous move" onClick={() => step(pos - 1)}>
+                  ◀
+                </button>
+                <button type="button" className="play" title="Play / pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={togglePlay}>
+                  {playing ? '❚❚' : '▶'}
+                </button>
+                <button type="button" title="Next move (→)" aria-label="Next move" onClick={() => step(pos + 1)}>
+                  ▶❘
+                </button>
+                <button type="button" title="Next turn (Page Down)" aria-label="Next turn" onClick={() => step(turnStart(game.record.events, pos, 1))}>
+                  ⏩
+                </button>
+                <button type="button" title="End (End)" aria-label="End" className="wide-only" onClick={() => step(Infinity)}>
+                  ⏭
+                </button>
+                <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Playback speed" className="wide-only">
+                  {SPEEDS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}×
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </section>
+            <aside className="side">
+              <MoveCard game={game} run={reviewed} setup={setup} names={names} pos={pos} focus={focus} onSeek={step} />
+              <Scoreboard
+                state={game.state(pos)}
+                players={game.record.players}
+                focus={focus}
+                onFocus={setPicked}
+              />
+              <MoveLog game={game} pos={pos} marks={marks} onPick={step} />
+            </aside>
             <WinChart
               run={chances}
               players={game.record.players}
@@ -296,26 +307,15 @@ export function Replay() {
               pos={pos}
               focus={focus}
               onSeek={step}
-              graded={grades?.seat === focus ? grades.reviews : []}
+              graded={reviewed?.reviews ?? []}
             />
-          </section>
-          <aside className="side">
-            <Status game={game} pos={pos} />
-            <Players state={game.state(pos)} players={game.record.players} />
-            <MoveLog game={game} pos={pos} marks={marks} onPick={step} />
-          </aside>
+          </div>
           <section className="charts">
-            <MoveReviewPanel
-              run={grades}
-              names={{ players: game.record.players, board: game.board, topo }}
-              pos={pos}
-              focus={focus}
-              onSeek={step}
-            />
-            <SetupPanel run={setup} players={game.record.players} pos={pos} focus={focus} onSeek={step} />
-            <LuckPanel run={chances} players={game.record.players} pos={pos} focus={focus} />
+            <SetupPanel run={setup} players={game.record.players} pos={pos} focus={focus} onSeek={show} />
+            <LuckPanel run={chances} players={game.record.players} focus={focus} />
           </section>
-        </div>
+          <Method />
+        </>
       ) : waiting && !shownError ? (
         <p className="message" role="status">
           Waiting for the game from the page that opened this one…
@@ -324,5 +324,40 @@ export function Replay() {
         !shownError && <div className="board-area placeholder viewer-placeholder" aria-busy="true" />
       )}
     </>
+  );
+}
+
+/** How the numbers come about, for whoever wants to know; folded away. */
+function Method() {
+  return (
+    <details className="panel method">
+      <summary>How the grades are made</summary>
+      <ul>
+        <li>
+          Every move you could have made is tried: the engine makes it, then plays the game out to the end, thousands of times, with bots
+          in every seat. The share of those games you win is your chance to win after that move.
+        </li>
+        <li>
+          Hidden cards are drawn from what you could have known at that moment, never from the real hands. A move is not punished for a card
+          you could not see.
+        </li>
+        <li>
+          The grade is the chance to win you gave up against the best move: an inaccuracy from 3%, a mistake from 6%, a blunder from 12%.
+          Differences the playouts cannot tell from noise count as good.
+        </li>
+        <li>
+          A turn is judged as a whole: if you made the strong move a step later in the same turn, the step before it is not held against
+          you.
+        </li>
+        <li>
+          Accuracy sums the game up on a scale of 100, with lichess's formula. A chess score and a Catan score do not compare.
+        </li>
+        <li>The grades were checked on games between bots, not yet on a large set of games between people. Take a close call as a hint.</li>
+      </ul>
+      <p className="small muted">
+        The long version: <a href={`${REPO_URL}/blob/main/docs/move-review.md`}>how a move is graded</a>,{' '}
+        <a href={`${REPO_URL}/blob/main/docs/accuracy.md`}>how accuracy is computed</a>.
+      </p>
+    </details>
   );
 }

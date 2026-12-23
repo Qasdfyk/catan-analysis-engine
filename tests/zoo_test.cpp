@@ -11,7 +11,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace cae {
 namespace {
@@ -139,6 +141,96 @@ TEST(ZooGame, DecisionsAreLegalMovesOfTheSeat) {
         << "step " << step << " " << action_name(action->kind);
     table.memory.record(seat, *action);
   }
+}
+
+// --- Manners: how the bots treat people --------------------------------------
+
+// A position where seat 0 wants brick and has wood to spare.
+Game trading_position() {
+  Rng rng(5);
+  Game g = random_game(rng);
+  while (g.phase != Phase::kMain) {
+    if (g.phase == Phase::kRollDice) {
+      EXPECT_EQ(g.roll_dice(g.current, 1, 1), Error::kNone);
+    } else {
+      EXPECT_EQ(play_random_step(g, rng), Error::kNone);
+    }
+  }
+  return g;
+}
+
+Action offer(Resource give, Resource get) {
+  Action a;
+  a.kind = ActionKind::kOfferTrade;
+  a.give[static_cast<std::size_t>(give)] = 1;
+  a.get[static_cast<std::size_t>(get)] = 1;
+  return a;
+}
+
+TEST(Manners, HardHasNoneAndTheTableBotDoes) {
+  EXPECT_FALSE(hard_bot().trading.manners);
+  EXPECT_TRUE(table_bot().trading.manners);
+}
+
+TEST(Manners, AnOfferNobodyTookIsNotMadeAgainForThreeRounds) {
+  // Whole games: collect the offers of polite bots and check the pause.
+  int offers = 0;
+  for (std::uint64_t seed = 1; seed <= 30; ++seed) {
+    Rng rng(seed);
+    ZooTable table;
+    table.game = random_game(rng);
+    table.bots.fill(table_bot());
+    struct Made { int seat, turn; Action what; bool taken; };
+    std::vector<Made> made;
+    while (!table.game.game_over) {
+      const int seat = next_actor(table.game);
+      table.memory.sync(table.game);
+      const std::optional<Action> a = zoo_decide(table.game, seat, table_bot(), table.memory);
+      if (a && a->kind == ActionKind::kOfferTrade) {
+        for (const Made& m : made) {
+          if (m.seat == seat && !m.taken && m.what == *a) {
+            EXPECT_GT(table.game.turn_number - m.turn, kOfferPause * table.game.player_count);
+          }
+        }
+        made.push_back({seat, table.game.turn_number, *a, false});
+        ++offers;
+      }
+      if (a && a->kind == ActionKind::kConfirmTrade) made.back().taken = true;
+      const ZooStepResult r = play_zoo_step(table, rng);
+      ASSERT_FALSE(r.fallback);
+    }
+  }
+  EXPECT_GT(offers, 100);
+}
+
+TEST(Manners, TakesTwoCardsForOneItDoesNotNeed) {
+  Game g = trading_position();
+  const int proposer = g.current;
+  const int seat = (proposer + 1) % g.player_count;
+  // Sheep to give away, wood on offer: neither changes how far a city is.
+  for (Player& p : g.players) p.resources = {};
+  g.players[at(seat)].resources = {0, 0, 3, 0, 0};
+  g.players[at(proposer)].resources = {2, 0, 0, 0, 0};
+  Action two = offer(Resource::kWood, Resource::kSheep);
+  two.give[0] = 2;
+  Rng rng(1);
+  ASSERT_EQ(apply_action(g, proposer, two, rng), Error::kNone);
+  const std::optional<Action> polite = zoo_decide(g, seat, table_bot(), {});
+  ASSERT_TRUE(polite);
+  EXPECT_EQ(polite->kind, ActionKind::kRespondTrade);
+  EXPECT_TRUE(polite->accept);
+}
+
+TEST(Manners, AConfirmedOfferIsForgotten) {
+  TableMemory m;
+  m.turn = 9;
+  m.record(2, offer(Resource::kWood, Resource::kBrick));
+  EXPECT_EQ(m.unmet[2].back().turn, 9);
+  Action confirm;
+  confirm.kind = ActionKind::kConfirmTrade;
+  confirm.target = 1;
+  m.record(2, confirm);
+  EXPECT_EQ(m.unmet[2].back().turn, -1);
 }
 
 TEST(ZooRecord, BotsAreRebuiltFromTheirShakenWeights) {

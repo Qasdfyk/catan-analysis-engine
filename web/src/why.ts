@@ -7,7 +7,7 @@
 // playouts, and a template must not claim what they did not measure.
 
 import type { ActionJson, MoveReview, Why } from './grades';
-import type { BoardInfo, RecordPlayer, Topology } from './types';
+import { RESOURCES, type BoardInfo, type RecordPlayer, type Topology } from './types';
 
 export interface Names {
   players: RecordPlayer[];
@@ -15,7 +15,36 @@ export interface Names {
   topo: Topology;
 }
 
-const name = (n: Names, seat: number) => n.players[seat]?.name ?? `seat ${seat}`;
+const name = (n: Names, seat: number) => {
+  const known = n.players[seat]?.name ?? `seat ${seat}`;
+  return known === 'You' ? PERSON : known;
+};
+
+/** Stands for the person the play page calls "You", until the sentence is put together. */
+const PERSON = '\u0001';
+const PLURAL: Record<string, string> = { wins: 'win', holds: 'hold', has: 'have' };
+
+/** Puts "you" where the person belongs, with its verb: "you win", not "you wins". */
+const withPerson = (text: string): string =>
+  text
+    .replace(/\u0001 (wins|holds|has)\b/g, (_, verb: string) => `you ${PLURAL[verb]}`)
+    .replace(/(^|[.:] )\u0001/g, '$1You')
+    .replace(/\u0001/g, 'you')
+    .replace(/(^|\. )you\b/g, '$1You');
+
+/**
+ * The reasons are written to the player whose move it is. For a review of
+ * somebody else ("You" may be an opponent there) they speak of that player
+ * by name instead.
+ */
+function toThirdPerson(text: string, who: string): string {
+  return text
+    .replace(/\b[Yy]ou (end|have|hold)\b/g, (_, verb: string) => `${who} ${verb === 'have' ? 'has' : `${verb}s`}`)
+    .replace(/\b[Yy]ou\b/g, who)
+    .replace(/\byours\b/g, 'theirs')
+    .replace(/\bYour\b/g, 'Their')
+    .replace(/\byour\b/g, 'their');
+}
 
 /** A corner by the numbers around it, "6·8·5"; "the coast" where it has none. */
 export function cornerText(n: Names, node: number): string {
@@ -30,15 +59,15 @@ export function hexText(n: Names, hex: number): string {
   return h.terrain === 'desert' ? 'the desert' : `the ${h.number} ${h.terrain}`;
 }
 
-function cards(c: Record<string, number> | undefined): string {
-  const parts = Object.entries(c ?? {})
-    .filter(([, k]) => k > 0)
-    .map(([r, k]) => `${k} ${r}`);
-  return parts.length > 0 ? parts.join(', ') : 'nothing';
+function cards(counts: number[] | undefined): string {
+  const parts = (counts ?? []).flatMap((k, i) => (k > 0 ? [`${k} ${RESOURCES[i]}`] : []));
+  return parts.length > 0 ? parts.join(' and ') : 'nothing';
 }
 
 /** A move as a phrase that fits "Best: …" and "You played …". */
-export function actionText(a: ActionJson, n: Names): string {
+export const actionText = (a: ActionJson, n: Names): string => withPerson(phrase(a, n)).replace(/^You/, 'you');
+
+function phrase(a: ActionJson, n: Names): string {
   const t = a.target ?? -1;
   switch (a.kind) {
     case 'build_settlement':
@@ -71,6 +100,12 @@ export function actionText(a: ActionJson, n: Names): string {
       return `playing monopoly on ${a.first}`;
     case 'end_turn':
       return 'ending the turn';
+    case 'roll_dice':
+      return 'rolling the dice first';
+    case 'respond_trade':
+      return a.accept ? 'accepting the offer' : 'declining the offer';
+    case 'discard':
+      return `discarding ${cards(a.give)}`;
     default:
       return a.kind.replace(/_/g, ' ');
   }
@@ -82,11 +117,39 @@ const list = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -
 const article = (x: string) => (x === 'city' || x === 'settlement' || x === 'road' || x === 'development card' ? `a ${x}` : x);
 const sum = (xs: number[], skip: number) => xs.reduce((a, x, i) => (i === skip ? a : a + x), 0);
 
-/** One or two sentences: why the best move is better. Null for best and good. */
+/** What the playouts measured, as one sentence; "" when no one thing stands out. */
+function measuredText(why: Why, n: Names): string {
+  const parts: string[] = [];
+  if (why.shift) {
+    const { source, best, played } = why.shift;
+    if (source === 'longest_road' || source === 'largest_army') {
+      const award = source === 'longest_road' ? 'Longest Road' : 'Largest Army';
+      parts.push(`You end up with the ${award} in ${pct(played)} of the playouts instead of ${pct(best)}`);
+    } else {
+      const what = { settlements: 'settlements', cities: 'cities', victory_cards: 'victory point cards' }[source];
+      parts.push(`You end up with ${played.toFixed(1)} ${what} on average instead of ${best.toFixed(1)}`);
+    }
+  }
+  if (why.rival && (!why.shift || why.kind === 'later')) {
+    const { seat, best, played } = why.rival;
+    const wins = `${name(n, seat)} wins ${pct(played)}`;
+    parts.push(parts.length > 0 ? `and ${wins} of the playouts instead of ${pct(best)}` : `${capital(wins)} of the playouts instead of ${pct(best)}`);
+  }
+  return parts.length > 0 ? `${parts.join(', ')}.` : '';
+}
+
+/** One to three sentences: why the best move is better. Null for best and good. */
 export function whyText(r: MoveReview, n: Names): string | null {
-  const why: Why | null = r.why;
-  if (!why) return null;
-  const best = actionText(r.best, n);
+  if (!r.why) return null;
+  const said = reasonText(r, r.why, n);
+  const measured = measuredText(r.why, n);
+  const text = [said, measured].filter(Boolean).join(' ') || 'No single reason stands out: it adds up as the game goes on.';
+  const who = n.players[r.seat]?.name ?? 'the player';
+  return withPerson(who === 'You' ? text : toThirdPerson(text, who));
+}
+
+function reasonText(r: MoveReview, why: Why, n: Names): string {
+  const best = phrase(r.best, n);
   const seat = r.seat;
   switch (why.kind) {
     case 'wins_now':
@@ -150,7 +213,20 @@ export function whyText(r: MoveReview, n: Names): string | null {
           : `nobody holds the Largest Army yet (3 knights), you have played ${why.my_knights}`;
       return `Of the ${why.unseen} development cards you had not seen, ${why.points} are victory points and ${why.knights} knights; ${army}.`;
     }
+    case 'discard':
+      return `${capital(best)} keeps the cards for ${list(why.keeps.map(article))}; yours gives them up.`;
+    case 'trade': {
+      const who = `${name(n, why.proposer)} (${why.points} ${why.points === 1 ? 'point' : 'points'})`;
+      if (why.accepted) {
+        return why.breaks.length > 0
+          ? `The trade gave away the cards you had for ${list(why.breaks.map(article))}, to ${who}.`
+          : `The trade gave ${who} what they asked for, and your chance to win was better without it.`;
+      }
+      return why.builds.length > 0
+        ? `The trade with ${who} would have paid for ${list(why.builds.map(article))}.`
+        : `The trade with ${who} was worth more to you than your cards.`;
+    }
     case 'later':
-      return 'Nothing changes on the spot; the difference shows up later in the playouts, as the game goes on.';
+      return '';
   }
 }

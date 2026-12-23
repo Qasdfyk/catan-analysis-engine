@@ -43,6 +43,18 @@ TEST(Accuracy, LossRelativeToTheChance) {
 
 TEST(Accuracy, NoDecisions) { EXPECT_FALSE(game_accuracy({}).has_value()); }
 
+TEST(Accuracy, AHopelessGameDoesNotBuryTheMistakeThatLostIt) {
+  MoveReview setup;
+  setup.best_value = 0.28;
+  setup.played_value = 0.03;
+  setup.loss = 0.25;
+  std::vector<MoveReview> reviews{setup};
+  const double alone = game_accuracy(reviews)->accuracy;
+  reviews.resize(40);  // all at a chance of 0
+  EXPECT_DOUBLE_EQ(game_accuracy(reviews)->accuracy, alone);
+  EXPECT_FALSE(game_accuracy(std::span(reviews).subspan(1)).has_value());
+}
+
 TEST(Accuracy, MatchesLichessPort) {
   std::ifstream in(std::string(CATAN_TEST_DATA_DIR) + "/../accuracy-cases.json");
   const json cases = json::parse(in).at("cases");
@@ -59,7 +71,7 @@ TEST(Accuracy, MatchesLichessPort) {
     const auto g = game_accuracy(reviews);
     ASSERT_TRUE(g.has_value());
     SCOPED_TRACE(c.at("name").get<std::string>());
-    EXPECT_EQ(g->decisions, static_cast<int>(reviews.size()));
+    EXPECT_EQ(g->decisions, c.at("decisions").get<int>());
     EXPECT_NEAR(g->accuracy, c.at("accuracy").get<double>(), 1e-9);
     EXPECT_NEAR(g->weighted, c.at("weighted").get<double>(), 1e-9);
     EXPECT_NEAR(g->harmonic, c.at("harmonic").get<double>(), 1e-9);

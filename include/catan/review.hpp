@@ -32,9 +32,18 @@
 //
 // Which decisions: the ones the searching bot would search (the turn, the
 // robber, the victim, offers it would make) where there is more than one
-// move. Answering offers and discarding are left out, like in the search.
-// The setup is left out too by default: the setup review (setup_review.hpp)
+// move, discards, and answers to offers the player could pay for and nobody
+// had taken yet.
+// The setup is left out by default: the setup review (setup_review.hpp)
 // grades it with far more playouts.
+//
+// A turn is several decisions, and the playouts of one move let the hard bot
+// finish the turn. So a move that is only half of a good plan looks bad when
+// the hard bot does not see the other half, although the player went on to
+// play it. settle_turns() puts that right: where the player had the next
+// move of the same turn too, with no chance in between, the move played is
+// worth at least the best of what they could do next, because they could
+// still do it (docs/move-review.md, "A turn is judged as a whole").
 
 #include "catan/expert.hpp"
 #include "catan/game.hpp"
@@ -79,6 +88,10 @@ struct ReviewDecision {
   std::array<Cards, kMaxPlayers> known{};
   TableMemory memory;
   Action played;
+  // The next decision of the list is the same player's in the same turn, and
+  // nothing was left to chance in between (a roll, a stolen card, a drawn
+  // development card, a monopoly).
+  bool leads_on = false;
 };
 
 // Every decision of `seat` (or of every seat, -1) in the record that the
@@ -106,6 +119,15 @@ struct MoveReview {
   double played_now = 0;
   int candidates = 0;
   long long playouts = 0;
+  int confirmed = 0;      // confirmation playouts behind each value
+  bool leads_on = false;  // as in ReviewDecision
+  bool settled = false;   // settle_turns raised the value of the move played
+  // What each move leads to: the seat's points at the end of a confirmation
+  // playout by source (golden.hpp, PointSource), and each seat's share of wins.
+  std::array<double, kPointSourceCount> best_ends{};
+  std::array<double, kPointSourceCount> played_ends{};
+  std::array<double, kMaxPlayers> best_wins{};
+  std::array<double, kMaxPlayers> played_wins{};
 };
 
 // The grade of a loss with its error.
@@ -117,6 +139,15 @@ struct MoveReview {
 // move. The same arguments give the same review.
 [[nodiscard]] MoveReview review_decision(const ReviewDecision& d, const ReviewConfig& config,
                                          std::span<const ZooBot> pool);
+
+// Settles the decisions of each turn against each other, last one first (see
+// the top of this file). `reviews` are the decisions of one player in the
+// order of the game. A loss can only fall, so a grade can only get better.
+void settle_turns(std::span<MoveReview> reviews, const GradeThresholds& thresholds = {});
+
+// settle_turns for reviews as review_json writes them, an array of one
+// player's decisions: the page gets them one by one from its workers.
+void settle_turns_json(nlohmann::json& reviews, const GradeThresholds& thresholds = {});
 
 // Why the best move is better, as facts the page puts into words: an object
 // {"kind", ...} for an inaccuracy or worse, null otherwise. The first kind
@@ -141,7 +172,16 @@ struct MoveReview {
 //   ended_turn    the move played ends the turn, the best move builds or buys
 //   dev_card      the best move buys a development card: what the player had
 //                 not seen yet {unseen, points, knights, my_knights, holder, holder_knights}
+//   discard       the best discard keeps the cards of something {keeps[]}
+//   trade         an answer to an offer: what the trade would pay for, and how
+//                 many points the player who asked has {accepted, proposer, points, builds[], breaks[]}
 //   later         none of the above: the difference shows up later in the game
+//
+// Every kind but wins_now can carry what the confirmation playouts measured:
+//   shift  the source of points that suffers most from the move played:
+//          {source, best, played}, the share of playouts that end with the
+//          award, or the number of settlements, cities or victory cards
+//   rival  the opponent who wins more often after it {seat, best, played}
 //
 // The facts come from making each move on the true position (the player's
 // own moves need nothing hidden). They describe what the moves do; the
@@ -150,7 +190,7 @@ struct MoveReview {
 
 // A review as JSON: {"state", "seat", "turn", "played", "best", "played_value",
 // "best_value", "loss", "error", "grade", "within_noise", "candidates",
-// "best_now", "played_now"}.
+// "best_now", "played_now", "confirmed", "leads_on", "settled"}.
 [[nodiscard]] nlohmann::json review_json(const MoveReview& r);
 
 // How a player did over a game: decisions per grade and the mean loss

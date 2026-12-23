@@ -26,4 +26,4 @@ Today the list holds one adapter, catan-project's own, which checks the version,
 
 A record describes a game completely: the board, the players, every accepted action in order, the outcome of every chance (dice, stolen cards, drawn development cards) and who saw each hidden outcome. A foreign log usually shows only what one player saw: "Bob stole a card from you" without the card. An adapter for such a log cannot fill every outcome, and the review must then fill the unknown ones by sampling, as the ISMCTS bot already does for hidden hands ([mcts.md](mcts.md)). That is part of the move review (step 13), not of the adapter: the adapter's job is to say what it does not know, not to guess it.
 
-No such adapter exists. Records from Colonist need the company's written permission first ([plan.md](plan.md#why-the-colonist-step-is-conditional)); until then the interface is designed and tested on catan-project records only (`web/src/adapters.test.ts`).
+No such adapter exists, and none is planned ([plan.md](plan.md#left-out-on-purpose)): the interface is designed and tested on catan-project records only (`web/src/adapters.test.ts`).

@@ -42,8 +42,13 @@
 // The chance series is the player's own, one point per graded decision
 // (before it) and one after the last move; lichess's is the whole game, both
 // colours. The window is a tenth of the decisions, from 2 to 8, and the
-// first moves reuse the first window. Decisions are the review's: forced
-// moves (one legal move) are not in it, the setup is not either.
+// first moves reuse the first window. Decisions are the review's, so forced
+// moves (one legal move) are not in it. The two settlements of the setup
+// belong in it, as the first two decisions; whoever calls this puts them
+// there (the page takes them from the setup review). Decisions made with less
+// than a 2% chance to win are left out: whatever a player who is out of the
+// game does costs nothing, and dozens of such perfect moves would bury the
+// mistakes that got them there.
 
 #include "catan/review.hpp"
 
@@ -53,7 +58,7 @@
 namespace cae {
 
 inline constexpr double kAccuracyBaseline = 0.25;  // the chance of a seat of four at the start
-inline constexpr double kAccuracyFloor = 0.02;     // chances below count as this
+inline constexpr double kAccuracyFloor = 0.02;     // decisions with less are left out
 
 // The loss relative to the chance the player had, both in chance to win.
 [[nodiscard]] double relative_loss(double loss, double chance) noexcept;
@@ -69,7 +74,7 @@ struct GameAccuracy {
 };
 
 // The accuracy of one player over a game: `reviews` are that player's
-// decisions in the order of the game. Empty when there are none.
+// decisions in the order of the game. Empty when none of them counts.
 [[nodiscard]] std::optional<GameAccuracy> game_accuracy(std::span<const MoveReview> reviews);
 
 }  // namespace cae

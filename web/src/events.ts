@@ -19,12 +19,26 @@ export function cardsText(cards: CardMap | undefined): string {
   return parts.length > 0 ? parts.join(', ') : 'nothing';
 }
 
+/** The play page calls the person "You", so the words about them follow. */
+export const isYou = (name: string): boolean => name === 'You';
+/** "Ada's", "Your". */
+export const possessive = (name: string): string => (isYou(name) ? 'Your' : `${name}'s`);
+
+/** eventText as said of the player themselves: "rolls 9" of Ada, "roll 9" of You. */
+export function eventTextOf(e: RecordEvent, players: RecordPlayer[]): string {
+  const text = eventText(e, players);
+  return isYou(players[e.seat]?.name ?? '') ? text.replace(/^(\w+)s\b/, '$1') : text;
+}
+
 /** "rolls 4 + 5 = 9", without the player's name. */
 export function eventText(e: RecordEvent, players: RecordPlayer[]): string {
   const p = e.payload ?? {};
   const o = e.outcome ?? {};
-  const name = (seat: unknown) =>
-    typeof seat === 'number' ? (players.find((x) => x.seat === seat)?.name ?? `seat ${seat}`) : '?';
+  const name = (seat: unknown) => {
+    if (typeof seat !== 'number') return '?';
+    const known = players.find((x) => x.seat === seat)?.name ?? `seat ${seat}`;
+    return isYou(known) ? 'you' : known;
+  };
   switch (e.action) {
     case 'build_settlement':
       return 'builds a settlement';

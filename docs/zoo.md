@@ -38,6 +38,12 @@ Three things the Go bot knows come from the platform's log and lists, not from t
 
 A zoo bot multiplies every weight by `exp(0.2 z)`, `z` standard normal. The C++ zoo draws `z` from our own `Rng` as the sum of 12 uniforms minus 6 (mean 0, variance 1), and computes `exp` from its Taylor series. Only `+ - * /` go into a weight, so the native and WebAssembly builds get exactly the same bot from a seed (`std::exp` may round differently in glibc and in Emscripten's libc). The spread is that of the Go zoo (a test checks mean 0 and standard deviation 0.2 of `log(weight)`), but the same seed gives a different bot than in Go, because the generators differ. A recorded bot is rebuilt from the shaken weights its record carries (`zoo_bot_from_record`), so the comparison with Go needs no Go generator.
 
+### Manners: the bot people play against
+
+`table_bot()` is the hard bot with `ZooTrading::manners` on: it does not repeat an offer nobody took for three of its turns, takes a trade that plainly helps it, picks the least dangerous of the players who accept its offer (and never one two points from winning), and builds no road to nowhere just to shed cards. The rules and the reasons are in catan-project's [bot-zoo.md](https://github.com/Qasdfyk/catan-project/blob/main/docs/bot-zoo.md#hard-with-manners), whose Go bots have the same ones.
+
+It plays the normal level of the [play page](web.md#the-play-page), and the searching bot of the hard level starts its search from it. Everything that measures or grades (playouts, the arena's `hard`, the tournaments) keeps the bot without manners, so the comparison below and all the numbers in these docs still hold. In 40 000 arena games one `table` bot against three hard ones won 23.7% ± 0.4, where an equal bot wins 25%.
+
 ## Does it play like the Go bots?
 
 `catan_zoo_check` replays tournament records. Before every move a hard or zoo bot made, it asks the C++ bot what it would do in the same position and compares. Chance is not a decision: for a roll it compares that the bot rolled, for a steal whom it robbed.

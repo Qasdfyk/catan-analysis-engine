@@ -5,10 +5,9 @@
 
 import { useRef, type PointerEvent } from 'react';
 import { PLAYER_COLORS } from '@platform/utils/labels';
-import { chancesFrom, completePasses, luckError, split, turnAt, type ChanceRun } from '../chances';
+import { chancesFrom, completePasses, luckError, split, type ChanceRun } from '../chances';
 import { shown as gradeShown, type MoveReview } from '../grades';
 import type { RecordPlayer } from '../types';
-import { fmt } from './Charts';
 import { seatName } from './GamePanels';
 
 const seatColor = (players: RecordPlayer[], seat: number) => PLAYER_COLORS[players[seat]?.color] ?? '#888';
@@ -23,18 +22,10 @@ interface Props {
   focus: number;
 }
 
+/** Shown while the estimate is still coming in; a finished one speaks for itself. */
 function Progress({ run }: { run: ChanceRun }) {
-  const passes = completePasses(run.counts, run.points.length).length;
-  const finished = run.done >= run.total;
-  return (
-    <span className="muted small">
-      {run.precomputed
-        ? `${fmt(run.total)} playouts, computed ahead by the same engine`
-        : finished
-        ? `${fmt(run.total)} playouts in ${run.seconds.toFixed(1)} s on ${run.workers} workers · ${fmt(run.total / Math.max(run.seconds, 1e-3))}/s`
-        : `estimating… ${passes} of 10 passes · ${fmt(run.done)} playouts`}
-    </span>
-  );
+  if (run.done >= run.total) return null;
+  return <span className="muted small">estimating… {Math.round((100 * run.done) / Math.max(1, run.total))}%</span>;
 }
 
 export function WinChart({
@@ -161,7 +152,7 @@ export function WinChart({
  * decisions added or took, where it ended. Bars run left (lost) or right
  * (gained) from the middle.
  */
-export function LuckPanel({ run, players, pos, focus }: Omit<Props, 'stateCount'>) {
+export function LuckPanel({ run, players, focus }: Omit<Props, 'stateCount' | 'pos'>) {
   const seats = players.length;
   const ready = run && run.points.length > 0 && completePasses(run.counts, run.points.length).length > 0;
   if (!run || !ready) {
@@ -178,7 +169,6 @@ export function LuckPanel({ run, players, pos, focus }: Omit<Props, 'stateCount'
   const s = split(run.points, chances);
   const err = luckError(run.points, run.counts, seats);
   const top = Math.max(0.5, ...s.luck.map(Math.abs), ...s.decisions.map(Math.abs)) * 1.15;
-  const turn = turnAt(run.points, chances, pos);
 
   // The whisker: 95% of where the value would land with endless playouts.
   const bar = (v: number, kind: 'luck' | 'decision', e: number | undefined) => {
@@ -200,7 +190,7 @@ export function LuckPanel({ run, players, pos, focus }: Omit<Props, 'stateCount'
     <div className="panel chart-panel">
       <div className="chart-head">
         <h3>Luck or decisions?</h3>
-        <span className="muted small">whole game, percentage points of chance to win</span>
+        <span className="muted small">points of winning chance</span>
       </div>
       <div className="split">
         <span />
@@ -229,24 +219,8 @@ export function LuckPanel({ run, players, pos, focus }: Omit<Props, 'stateCount'
         ))}
       </div>
       <p className="muted small chart-note">
-        Dice: how each roll moved the chances. Decisions: everything between rolls, the setup, building, trades, the
-        robber and cards included.{' '}
-        {err
-          ? `Whiskers: 95% intervals from ${completePasses(run.counts, run.points.length).length} independent passes. The split adds up 150 noisy differences, so it is only a rough guide; a precise one needs the value network planned for later.`
-          : 'Intervals show after three passes.'}
-        {turn && (
-          <>
-            {' '}
-            Turn {turn.turn}: {seatName(players, turn.seat)}'s roll moved their chance{' '}
-            <b className="gold">{pp(turn.roll[turn.seat])} pp</b>
-            {turn.decisions && (
-              <>
-                , the moves after it <b className="gold">{pp(turn.decisions[turn.seat])} pp</b>
-              </>
-            )}
-            .
-          </>
-        )}
+        How much each player's chance to win moved with the rolls, and how much with everything in between. The thin lines are
+        95% intervals: it is a rough guide, not a verdict.
       </p>
     </div>
   );

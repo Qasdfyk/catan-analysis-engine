@@ -1,7 +1,8 @@
-// The landing page, for players: was it the dice or your decisions? The
-// example game replays on the board while its review, computed ahead of time
-// (scripts/review-example.mjs), follows along: the chance curve, the luck
-// split, and the heat map of the setup while the settlements go down.
+// The landing page, for players: play a game, then see whether it was the
+// dice or your decisions. The example game replays on the board while its
+// review, computed ahead of time (scripts/review-example.mjs), follows along:
+// the chance curve, the luck split, and the heat map of the setup while the
+// settlements go down.
 
 import { useEffect, useState } from 'react';
 import { PLAYER_COLORS } from '@platform/utils/labels';
@@ -12,7 +13,6 @@ import { LuckPanel, WinChart } from '../components/WinChances';
 import { exampleRecord, type OpenGame } from '../engine';
 import { CORRECTNESS, PLATFORM_URL, REPO_URL, SPEED } from '../facts';
 import { useOpenGame, usePlayback } from '../hooks';
-import { reviewSeat } from '../nav';
 import { exampleReview, type ExampleReview } from '../review';
 import { focusMove } from '../setup';
 import type { Topology } from '../types';
@@ -47,15 +47,15 @@ function LiveBoard({ game, topo, pos, review }: { game: OpenGame; topo: Topology
 const HOW = [
   {
     title: 'Play',
-    text: 'A game on catan-project, against friends or bots. Nothing watches you during the game: the review only ever looks at finished games.',
+    text: 'You against three bots, first to 10 points, right here in the browser. The normal bots plan and trade; the hard ones play the game out before every move.',
   },
   {
-    title: 'Click "Review this game"',
-    text: 'The game page hands its record to this page, tab to tab. It is not uploaded anywhere: the review runs on your computer.',
+    title: 'See what decided it',
+    text: 'Your chance to win over the whole game, how much of it the dice gave or took, and the turn where it changed.',
   },
   {
-    title: 'See where it was won',
-    text: 'The chance to win after every move, how much of it the dice gave or took, how your opening settlements compare with every other corner, and every later decision graded against the best move, with why.',
+    title: 'Learn from your moves',
+    text: 'Every decision graded against the best one, from the opening settlements to trades and discards, with the better move on the board and why it is better.',
   },
 ];
 
@@ -77,16 +77,6 @@ const BUILDING_BLOCKS = [
   },
 ];
 
-const ROADMAP = [
-  { done: true, title: 'Rules engine in the browser', text: "C++20, difference-tested against the Python game, built to WebAssembly with each player's chance to win" },
-  { done: true, title: 'Bots and search', text: "A zoo of bot styles, an SPRT arena, and an ISMCTS bot that sees only its own cards, now the game's expert level" },
-  { done: true, title: 'Review after the game', text: 'Finish a game on catan-project, click "Review this game", and the review opens here' },
-  { done: true, title: 'Move review', text: 'Every decision graded against the best move, judged only on what the player could see, with a short why' },
-  { done: true, title: 'How strong a player is', text: 'An accuracy score from the grades: lichess\'s formula with the loss relative to the player\'s chance, checked on bot levels; games of people next' },
-  { done: false, title: 'Value network', text: 'A learned evaluation of positions, trained on self-play only' },
-  { done: false, title: 'Colonist games', text: "Only with Colonist's written permission, which its Terms require" },
-];
-
 export function Start() {
   const [text, setText] = useState<string | null>(null);
   const [review, setReview] = useState<ExampleReview | null>(null);
@@ -96,26 +86,26 @@ export function Start() {
   }, []);
   const { game, topo } = useOpenGame(text);
   const { pos, go } = usePlayback(game, { autoplay: true, loop: true });
-  // The review is Alice's, the one person in the example; the bots are context.
-  const focus = game ? reviewSeat(game.record.players) : 0;
+  // The review of the player who lost by a point: the one with a story.
+  const focus = review?.grades.seat ?? 0;
+  const loser = game?.record.players[focus]?.name;
 
   return (
     <>
       <section className="hero">
         <div className="hero-text">
-          <p className="eyebrow">A post-game review for Catan</p>
+          <p className="eyebrow">Catan with a post-game review</p>
           <h1>Was it the dice, or your decisions?</h1>
           <p className="lede">
-            After a game, see each player's chance to win move by move, how much of it the dice decided, how good the opening
-            settlements were, and which decisions cost the game. It is computed in your browser by a C++ engine that plays the rest of the game out
-            thousands of times.
+            Play Catan against bots, then see every move you made graded: what the dice decided, which decisions cost you the game,
+            and what you should have done instead.
           </p>
           <div className="cta">
-            <a className="button primary" href="#/replay">
-              Review a game
+            <a className="button primary" href="./play.html">
+              Play against bots
             </a>
-            <a className="button" href="#/engine">
-              How it works
+            <a className="button" href="#/replay">
+              See a review
             </a>
             <a className="button ghost" href={REPO_URL}>
               Source on GitHub ↗
@@ -130,21 +120,19 @@ export function Start() {
           <div className="section-head">
             <h2>The example game, reviewed</h2>
             <p>
-              Seen by Alice, who played three hard bots: her line on top, the bots faded as context. The chart follows the board
-              above; click it to jump. The same review runs live on any game you open in <a href="#/replay">Replay</a>.
+              {loser} led for most of this game and lost by a point. The chart follows the board above; click it to jump. Your own
+              games get the same review, computed on your computer.
             </p>
           </div>
           <WinChart run={review.chances} players={game.record.players} stateCount={game.stateCount} pos={pos} focus={focus} onSeek={go} />
           <div className="charts">
-            <LuckPanel run={review.chances} players={game.record.players} pos={pos} focus={focus} />
+            <LuckPanel run={review.chances} players={game.record.players} focus={focus} />
             <SetupPanel run={review.setup} players={game.record.players} pos={pos} focus={focus} onSeek={go} />
           </div>
           <div className="section-head sub">
             <h3>Every decision, graded</h3>
             <p>
-              Alice was out of the game early, so here are the moves of {game.record.players[review.grades.seat]?.name}, who lost
-              by a point: each against the best move, judged only on what that player could see. Click one to see it on the board; in <a href="#/replay">Replay</a> every
-              move of the game is graded, and the best move is drawn on the board.
+              The three moves that cost {loser} the most. Each is judged only on what {loser} could see at the time.
             </p>
           </div>
           <KeyMoves run={review.grades} names={{ players: game.record.players, board: game.board, topo }} onSeek={go} />
@@ -153,7 +141,7 @@ export function Start() {
 
       <section className="section">
         <div className="section-head">
-          <h2>Review your own game</h2>
+          <h2>How it works</h2>
         </div>
         <ol className="how">
           {HOW.map((h, i) => (
@@ -165,8 +153,8 @@ export function Start() {
           ))}
         </ol>
         <p className="panel-foot">
-          <a href={PLATFORM_URL}>catan-project on GitHub ↗</a> · or drop a saved game record on the{' '}
-          <a href="#/replay">Replay</a> tab.
+          To play against friends, run <a href={PLATFORM_URL}>catan-project ↗</a>, the multiplayer game this site takes its rules and board from. Its
+          games open here with one click.
         </p>
       </section>
 
@@ -188,24 +176,6 @@ export function Start() {
         <p className="panel-foot">
           <a href="#/engine">Speed, tests and bots →</a>
         </p>
-      </section>
-
-      <section className="section">
-        <div className="section-head">
-          <h2>Roadmap</h2>
-          <p>The goal is a review that tells you, after the game, which decisions mattered.</p>
-        </div>
-        <ol className="roadmap">
-          {ROADMAP.map((r) => (
-            <li key={r.title} className={r.done ? 'done' : ''}>
-              <span className="roadmap-mark" aria-label={r.done ? 'done' : 'planned'} />
-              <div>
-                <strong>{r.title}</strong>
-                <span className="muted"> · {r.text}</span>
-              </div>
-            </li>
-          ))}
-        </ol>
       </section>
     </>
   );

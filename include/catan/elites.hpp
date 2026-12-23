@@ -31,6 +31,7 @@ namespace cae {
 //   hard                         the hard level
 //   ARCHETYPE/PERSONALITY[:SEED] a zoo bot ("zoo:" in front is allowed)
 //   elite:N                      elite N of the archive at `elites_path`
+// "table" is hard with manners, the bot people play against.
 // Any of them may end in "+leader=X" to set the Robber's leader focus.
 // Throws std::runtime_error on an unknown name.
 [[nodiscard]] ZooBot zoo_bot_named(std::string name, const std::string& elites_path = "data/elites.json");

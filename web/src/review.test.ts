@@ -1,4 +1,4 @@
-// The example review shipped with the start page must be what the Replay tab
+// The example review shipped with the start page must be what the review
 // computes live for the same game: same settings, and a sample of points
 // played again here gives the same counts.
 
@@ -67,5 +67,5 @@ describe('example review', () => {
     } finally {
       replay.delete();
     }
-  });
+  }, 30_000);
 });

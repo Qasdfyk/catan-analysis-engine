@@ -199,6 +199,132 @@ TEST(Review, WhyNamesThePointsOfABuilding) {
   FAIL() << "no city in the game";
 }
 
+// Two moves of one turn, then one of another turn.
+std::vector<MoveReview> turn_of_two(double best, double played, double next_best) {
+  std::vector<MoveReview> r(3);
+  for (MoveReview& m : r) m.confirmed = 800;
+  r[0].best_value = best;
+  r[0].played_value = played;
+  r[0].loss = best - played;
+  r[0].error = 0.01;
+  r[0].grade = grade_of(r[0].loss, r[0].error, false, {});
+  r[0].leads_on = true;
+  r[1].best_value = r[1].played_value = next_best;
+  r[2].best_value = r[2].played_value = 0.99;
+  return r;
+}
+
+TEST(Review, AMoveIsWorthTheBestThePlayerCouldStillDo) {
+  // The playouts did not see what the player went on to do: nothing lost.
+  std::vector<MoveReview> r = turn_of_two(0.57, 0.44, 0.57);
+  ASSERT_EQ(r[0].grade, Grade::kBlunder);
+  settle_turns(r);
+  EXPECT_TRUE(r[0].settled);
+  EXPECT_DOUBLE_EQ(r[0].played_value, 0.57);
+  EXPECT_DOUBLE_EQ(r[0].loss, 0.0);
+  EXPECT_EQ(r[0].grade, Grade::kGood);
+  // The next turn's 0.99 reaches nothing: a roll lies in between.
+  EXPECT_FALSE(r[1].settled);
+
+  // The move did cost something, only less than the playouts said.
+  r = turn_of_two(0.57, 0.30, 0.48);
+  settle_turns(r);
+  EXPECT_NEAR(r[0].loss, 0.09, 1e-12);
+  EXPECT_EQ(r[0].grade, Grade::kMistake);
+
+  // What follows is worse than the playouts' own way on: nothing changes.
+  r = turn_of_two(0.57, 0.44, 0.40);
+  settle_turns(r);
+  EXPECT_FALSE(r[0].settled);
+  EXPECT_DOUBLE_EQ(r[0].loss, 0.57 - 0.44);
+}
+
+TEST(Review, SettlingAsJsonIsTheSame) {
+  std::vector<MoveReview> r = turn_of_two(0.57, 0.30, 0.48);
+  json list = json::array();
+  for (const MoveReview& m : r) list.push_back(review_json(m));
+  settle_turns(r);
+  settle_turns_json(list);
+  for (std::size_t i = 0; i < r.size(); ++i) {
+    json expected = review_json(r[i]);
+    list[i].erase("why");
+    EXPECT_EQ(list[i], expected) << i;
+  }
+}
+
+TEST(Review, DecisionsOfATurnLeadOnUntilChanceComesIn) {
+  const json record = read_record("hard-game-00030.json");
+  int linked = 0;
+  for (int seat = 0; seat < 4; ++seat) {
+    const std::vector<ReviewDecision> all = review_decisions(record, seat);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      if (!all[i].leads_on) continue;
+      ++linked;
+      ASSERT_LT(i + 1, all.size());
+      EXPECT_EQ(all[i].game.turn_number, all[i + 1].game.turn_number);
+      for (int e = all[i].state; e < all[i + 1].state; ++e) {
+        const std::string action = record["events"][at(e)]["action"];
+        EXPECT_TRUE(action != "roll_dice" && action != "steal" && action != "buy_dev_card" && action != "play_monopoly")
+            << action;
+      }
+    }
+  }
+  EXPECT_GT(linked, 20);
+}
+
+TEST(Review, GradesDiscardsAndAnswersTheRulesAllow) {
+  int discards = 0;
+  int answers = 0;
+  for (const char* name : {"hard-game-00030.json", "zoo-game-00088.json", "zoo-game-00206.json"}) {
+    for (const ReviewDecision& d : review_decisions(read_record(name))) {
+      const bool discard = d.played.kind == ActionKind::kDiscard;
+      if (!discard && d.played.kind != ActionKind::kRespondTrade) continue;
+      ++(discard ? discards : answers);
+      const std::vector<Action> moves = answer_candidates(d.game, d.seat);
+      EXPECT_GE(moves.size(), 2U);
+      EXPECT_LE(moves.size(), at(kDiscardsConsidered));
+      Rng rng(5);
+      const Game seen = determinize(d.game, d.seat, d.known, rng);
+      for (const Action& a : moves) {
+        Game after = seen;
+        EXPECT_EQ(apply_action(after, d.seat, a, rng), Error::kNone) << name << " state " << d.state;
+      }
+      if (!discard) {
+        // The player who asked holds the cards on offer in every drawn hand.
+        const Cards& hand = seen.players[at(d.game.offer.proposer)].resources;
+        for (std::size_t r = 0; r < hand.size(); ++r) EXPECT_GE(hand[r], d.game.offer.give[r]);
+      }
+      if (discards + answers <= 3) {
+        const MoveReview r = review_decision(d, small(), {});
+        EXPECT_GE(r.candidates, 2);
+        EXPECT_GE(r.best_value, 0.0);
+      }
+    }
+  }
+  EXPECT_GT(discards, 0);
+  EXPECT_GT(answers, 0);
+}
+
+TEST(Review, WhySaysWhatThePlayoutsMeasured) {
+  const json record = read_record("hard-game-00030.json");
+  ReviewDecision d = review_decisions(record, 0).front();
+  MoveReview r;
+  r.seat = 0;
+  r.played = d.played;
+  r.best = d.played;  // nothing on the board tells the moves apart
+  r.grade = Grade::kMistake;
+  EXPECT_FALSE(explain(d, r).contains("shift"));
+  r.best_ends = {2, 4, 1.0, 0.2, 0.5};
+  r.played_ends = {2, 4, 0.4, 0.2, 0.5};
+  r.best_wins = {0.4, 0.2, 0.2, 0.2};
+  r.played_wins = {0.3, 0.2, 0.29, 0.21};
+  const json why = explain(d, r);
+  EXPECT_EQ(why["shift"]["source"], "longest_road");
+  EXPECT_DOUBLE_EQ(why["shift"]["best"].get<double>(), 0.5);  // the share of playouts, not points
+  EXPECT_DOUBLE_EQ(why["shift"]["played"].get<double>(), 0.2);
+  EXPECT_EQ(why["rival"]["seat"], 2);
+}
+
 TEST(Review, AReviewIsReproducibleAndSummed) {
   const json record = read_record("zoo-game-00206.json");
   std::vector<ReviewDecision> all = review_decisions(record, 0);

@@ -1,10 +1,10 @@
-// What the board does not show: who is to move, the players' hands and
-// awards, and the list of moves. All of it is read from one engine state.
+// What the board does not show: the players' hands, points and awards, and
+// the list of moves. All of it is read from one engine state.
 
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { PLAYER_COLORS } from '@platform/utils/labels';
 import type { OpenGame } from '../engine';
-import { eventText, isTradeTalk } from '../events';
+import { eventTextOf, isTradeTalk } from '../events';
 import { GRADE_LABEL, GRADE_MARK, shown, type MoveReview } from '../grades';
 import { DEV_CARDS, RESOURCES, type GameState, type RecordPlayer } from '../types';
 
@@ -28,88 +28,67 @@ function Cards({ counts, dim = true }: { counts: number[]; dim?: boolean }) {
   );
 }
 
-export function Status({ game, pos }: { game: OpenGame; pos: number }) {
-  const state = game.state(pos);
-  const players = game.record.players;
-  const event = pos > 0 ? game.record.events[pos - 1] : null;
-  return (
-    <div className="panel status">
-      <div className="status-line">
-        {state.game_over ? (
-          <strong>{seatName(players, state.winner)} wins</strong>
-        ) : (
-          <>
-            <Chip seat={state.current} players={players} />
-            <span>
-              <strong>{seatName(players, state.current)}</strong> to move
-            </span>
-            <span className="phase">{state.phase.replace(/_/g, ' ')}</span>
-          </>
-        )}
-        {state.dice && (
-          <span className="dice-pair">
-            <span className="die">{state.dice[0]}</span>
-            <span className="die">{state.dice[1]}</span>
-          </span>
-        )}
-      </div>
-      <div className="last">
-        {event ? `${seatName(players, event.seat)} ${eventText(event, players)}` : 'Start of the game'}
-      </div>
-      <div className="bank">
-        <span className="muted">Bank</span> <Cards counts={state.bank} dim={false} />
-      </div>
-    </div>
-  );
-}
-
-/** "bot hard", or for a zoo bot its trading personality (its archetype is in the name). */
+/** "hard bot", or for a zoo bot its trading personality (its archetype is in the name). */
 export function botTag(player: RecordPlayer): string {
   if (player.bot_style) return `zoo · ${player.bot_style.personality}`;
-  return `bot ${player.bot_level ?? ''}`.trim();
+  return `${player.bot_level ?? ''} bot`.trim();
 }
 
-export function Players({ state, players }: { state: GameState; players: RecordPlayer[] }) {
+/** Everyone at a glance, points, cards and awards. A click reviews that player. */
+export function Scoreboard({
+  state,
+  players,
+  focus,
+  onFocus,
+}: {
+  state: GameState;
+  players: RecordPlayer[];
+  /** Whose review it is. */
+  focus: number;
+  onFocus: (seat: number) => void;
+}) {
   return (
-    <div className="players">
+    <div className="panel scoreboard" role="group" aria-label="Players: pick whose moves to review">
       {state.players.map((p, seat) => {
         const info = players[seat];
         const dev = DEV_CARDS.flatMap((c, i) => {
           const n = p.dev_cards[i] + p.new_dev_cards[i];
           return n > 0 ? [`${n}× ${c.replace(/_/g, ' ')}`] : [];
-        }).join(', ');
-        const toMove = state.current === seat && !state.game_over;
+        });
+        const held = p.dev_cards.reduce((a, n, i) => a + n + p.new_dev_cards[i], 0);
         return (
-          <div
+          <button
+            type="button"
             key={seat}
-            className={`panel player${toMove ? ' to-move' : ''}${state.winner === seat ? ' winner' : ''}`}
+            className={`score-row${seat === focus ? ' on' : ''}${state.current === seat && !state.game_over ? ' to-move' : ''}`}
+            aria-pressed={seat === focus}
             style={{ '--seat': PLAYER_COLORS[info?.color] ?? '#888' } as CSSProperties}
+            onClick={() => onFocus(seat)}
+            title={seat === focus ? 'The review is of this player' : `Review ${seatName(players, seat)} instead`}
           >
-            <div className="player-head">
-              <Chip seat={seat} players={players} />
-              <span className="who">
-                <strong className="name">{info?.name ?? `seat ${seat}`}</strong>
-                {info?.kind === 'bot' && <span className="tag">{botTag(info)}</span>}
-              </span>
-              <span className="points">
-                {p.points}
-                {p.hidden_points > 0 && (
-                  <span className="hidden-points" title="victory point cards">
-                    +{p.hidden_points}
-                  </span>
-                )}
-              </span>
-            </div>
+            <span className="score-name">
+              <strong>{info?.name ?? `seat ${seat}`}</strong>
+              {info?.kind === 'bot' && <span className="tag">{botTag(info)}</span>}
+            </span>
+            <span className="points">
+              {p.points}
+              {p.hidden_points > 0 && (
+                <span className="hidden-points" title="victory point cards">
+                  +{p.hidden_points}
+                </span>
+              )}
+            </span>
             <Cards counts={p.resources} />
-            <div className="muted small">
-              road {state.road_lengths[seat]} · knights {p.knights}
-              {dev && ` · ${dev}`}
-            </div>
-            <div className="badges">
-              {state.longest_road === seat && <span className="badge">longest road</span>}
-              {state.largest_army === seat && <span className="badge">largest army</span>}
-            </div>
-          </div>
+            <span className="score-extra small muted">
+              {held > 0 && <span title={dev.join(', ')}>{held} dev</span>}
+              <span title="longest road" className={state.longest_road === seat ? 'award' : ''}>
+                road {state.road_lengths[seat]}
+              </span>
+              <span title="knights played" className={state.largest_army === seat ? 'award' : ''}>
+                army {p.knights}
+              </span>
+            </span>
+          </button>
         );
       })}
     </div>
@@ -142,9 +121,9 @@ const MoveList = memo(function MoveList({
     const graded = marks?.get(i);
     const g = graded && shown(graded.grade);
     items.push(
-      <li key={i} data-i={i} className={`event${isTradeTalk(e) ? ' talk' : ''}`} onClick={() => onPick(i + 1)}>
+      <li key={i} data-i={i} className={`event${isTradeTalk(e) ? ' talk' : ''}${g ? ' graded' : ''}`} onClick={() => onPick(i + 1)}>
         <Chip seat={e.seat} players={players} />
-        <b>{seatName(players, e.seat)}</b> {eventText(e, players)}
+        <b>{seatName(players, e.seat)}</b> {eventTextOf(e, players)}
         {g && (
           <span className={`grade-mark ${g}`} title={GRADE_LABEL[g]}>
             {GRADE_MARK[g]}
@@ -169,7 +148,7 @@ export function MoveLog({
   onPick: (pos: number) => void;
 }) {
   const list = useRef<HTMLOListElement>(null);
-  const [showTalk, setShowTalk] = useState(true);
+  const [showTalk, setShowTalk] = useState(false);
 
   // Highlighting by hand: re-rendering 500 rows on every step of autoplay is wasted work.
   useEffect(() => {

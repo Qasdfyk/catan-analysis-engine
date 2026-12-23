@@ -34,8 +34,8 @@
 // the dice of each turn across positions (common random numbers) did not
 // help: after a different roll the bots hold other cards and the games
 // part ways within a turn or two. A precise split needs a cheap value
-// function to average over all 36 rolls, which is what the value network of
-// steps 14-16 is for (GNU Backgammon measures luck the same way).
+// function to average over all 36 rolls (GNU Backgammon measures luck that
+// way, with its network).
 
 #include "catan/game.hpp"
 #include "catan/zoo.hpp"
