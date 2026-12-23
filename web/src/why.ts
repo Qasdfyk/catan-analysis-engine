@@ -219,8 +219,8 @@ function reasonText(r: MoveReview, why: Why, n: Names): string {
       const who = `${name(n, why.proposer)} (${why.points} ${why.points === 1 ? 'point' : 'points'})`;
       if (why.accepted) {
         return why.breaks.length > 0
-          ? `The trade took the cards you had for ${list(why.breaks.map(article))} and helped ${who}.`
-          : `The trade helped ${who} more than you.`;
+          ? `The trade gave away the cards you had for ${list(why.breaks.map(article))}, to ${who}.`
+          : `The trade gave ${who} what they asked for, and your chance to win was better without it.`;
       }
       return why.builds.length > 0
         ? `The trade with ${who} would have paid for ${list(why.builds.map(article))}.`

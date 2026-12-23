@@ -33,7 +33,7 @@ On the 80 games of [accuracy.md](accuracy.md#checked-on-games-between-bot-levels
 | mistakes | 1.88 | 1.16 | 1.73 | 1.19 |
 | blunders | 1.13 | 0.62 | 0.79 | 0.45 |
 
-So four in ten of the blunders were the hard bot's, not the player's. The value taken is the larger of two noisy ones, which errs in the player's favour: a move can come out a little better than the "best" one, and the mean loss printed by `catan_review` is no longer a measure of anything by itself. For an accusation that is the right side to err on. The checks below grade single positions, where there is no turn to settle; `--unsettled` turns settling off.
+So more than four in ten of the blunders were the hard bot's, not the player's. The value taken is the larger of two noisy ones, which errs in the player's favour: a move can come out a little better than the "best" one, and the mean loss printed by `catan_review` is no longer a measure of anything by itself. For an accusation that is the right side to err on. The checks below grade single positions, where there is no turn to settle; `--unsettled` turns settling off.
 
 ## Loss, error and grade
 
