@@ -4,6 +4,7 @@
 #include "catan/rng.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <numeric>
 
 namespace cae {
@@ -49,6 +50,13 @@ int play_into(const Game& truth, int seat, const std::array<Cards, kMaxPlayers>&
       // turn_number counts turns ended: unchanged means the seat won in the
       // turn of the move.
       if (winner == seat && t.game.turn_number == truth.turn_number) ++m.confirm_now;
+      const Player& p = t.game.players[at(seat)];
+      const auto vp = static_cast<std::size_t>(DevCard::kVictoryPoint);
+      m.confirm_points[0] += std::popcount(p.settlements);
+      m.confirm_points[1] += 2 * std::popcount(p.cities);
+      m.confirm_points[2] += t.game.longest_road == seat ? 2 : 0;
+      m.confirm_points[3] += t.game.largest_army == seat ? 2 : 0;
+      m.confirm_points[4] += p.dev_cards[vp] + p.new_dev_cards[vp];
     }
     if (winner >= 0) {
       ++into.wins[at(winner)];
@@ -61,12 +69,69 @@ int play_into(const Game& truth, int seat, const std::array<Cards, kMaxPlayers>&
 
 }  // namespace
 
+std::vector<Action> answer_candidates(const Game& game, int seat) {
+  std::vector<Action> out;
+  if (game.game_over) return out;
+  const Cards& hand = game.players[at(seat)].resources;
+  const TradeOffer& offer = game.offer;
+  if (const int owed = game.pending_discards[at(seat)]; owed > 0) {
+    // Every hand of `owed` cards out of this one.
+    Action a;
+    a.kind = ActionKind::kDiscard;
+    const auto pick = [&](const auto& self, std::size_t r, int left) -> void {
+      if (r + 1 == hand.size()) {
+        if (left > hand[r]) return;
+        a.give[r] = left;
+        out.push_back(a);
+        return;
+      }
+      for (int n = 0; n <= std::min(left, static_cast<int>(hand[r])); ++n) {
+        a.give[r] = n;
+        self(self, r + 1, left - n);
+      }
+    };
+    pick(pick, 0, owed);
+    if (static_cast<int>(out.size()) > kDiscardsConsidered) {
+      const auto far = [&](const Action& d) {
+        // Cards missing to the closest building, then to all of them.
+        int closest = 99;
+        int all = 0;
+        for (const Cards* price : {&kCityCost, &kSettlementCost, &kDevCardCost, &kRoadCost}) {
+          const Cards& cost = *price;
+          int miss = 0;
+          for (std::size_t r = 0; r < hand.size(); ++r) miss += std::max(0, cost[r] - (hand[r] - d.give[r]));
+          if (price != &kRoadCost) closest = std::min(closest, miss);
+          all += miss;
+        }
+        return 100 * closest + all;
+      };
+      std::stable_sort(out.begin(), out.end(), [&](const Action& a1, const Action& a2) { return far(a1) < far(a2); });
+      out.resize(kDiscardsConsidered);
+    }
+    return out;
+  }
+  if (offer.open && offer.proposer != seat && ((offer.accepted | offer.declined) >> seat & 1U) == 0) {
+    for (std::size_t r = 0; r < hand.size(); ++r) {
+      if (hand[r] < offer.get[r]) return out;
+    }
+    for (const bool accept : {true, false}) {
+      Action a;
+      a.kind = ActionKind::kRespondTrade;
+      a.accept = accept;
+      out.push_back(a);
+    }
+  }
+  return out;
+}
+
 GoldenMove play_move(const Game& truth, int seat, const std::array<Cards, kMaxPlayers>& known,
                      const TableMemory& memory, const Action& action, int first, int count, std::uint64_t seed,
                      std::span<const ZooBot> pool) {
   TableMemory synced = memory;
   synced.sync(truth);
-  GoldenMove m{action, {}, {}, {}, 0, true};
+  GoldenMove m;
+  m.action = action;
+  m.finalist = true;
   play_into(truth, seat, known, synced, m, first, count, seed, pool, m.confirm, true);
   return m;
 }
@@ -83,11 +148,19 @@ GoldenLabel label_position(const Game& truth, int seat, const std::array<Cards, 
   TableMemory synced = memory;
   synced.sync(truth);
   const std::optional<Action> zoo_move = zoo_decide(truth, seat, hard, synced);
-  for (const Action& a : search_candidates(truth, seat, zoo_move)) label.moves.push_back({a, {}, {}, {}, 0, false});
+  const auto add = [&](const Action& a) {
+    GoldenMove m;
+    m.action = a;
+    label.moves.push_back(std::move(m));
+  };
+  for (const Action& a : search_candidates(truth, seat, zoo_move)) add(a);
+  if (label.moves.empty()) {
+    for (const Action& a : answer_candidates(truth, seat)) add(a);
+  }
   if (played) {
     const auto it = std::find_if(label.moves.begin(), label.moves.end(),
                                  [&](const GoldenMove& m) { return m.action == *played; });
-    if (it == label.moves.end()) label.moves.push_back({*played, {}, {}, {}, 0, false});
+    if (it == label.moves.end()) add(*played);
     label.played = static_cast<int>(std::find_if(label.moves.begin(), label.moves.end(),
                                                  [&](const GoldenMove& m) { return m.action == *played; }) -
                                     label.moves.begin());

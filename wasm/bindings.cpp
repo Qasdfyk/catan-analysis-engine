@@ -84,6 +84,20 @@ std::string setElites(const std::string& text) {
   }
 }
 
+nlohmann::json review_json(const cae::SetupReview& r);
+
+// The reviews of one player (an array of reviewMove's answers, in the order
+// of the game), settled turn by turn: settle_turns_json of review.hpp.
+std::string settle_reviews(const std::string& text) {
+  try {
+    nlohmann::json reviews = nlohmann::json::parse(text);
+    cae::settle_turns_json(reviews);
+    return reviews.dump();
+  } catch (const std::exception& e) {
+    return nlohmann::json{{"failed", e.what()}}.dump();
+  }
+}
+
 nlohmann::json review_json(const cae::SetupReview& r) {
   nlohmann::json candidates = nlohmann::json::array();
   for (int c = 0; c < static_cast<int>(r.candidates().size()); ++c) {
@@ -355,6 +369,7 @@ EMSCRIPTEN_BINDINGS(catan_engine) {
       .function("reviewMove", &Replay::reviewMove);
   emscripten::function("topologyJson", &topologyJson);
   emscripten::function("setElites", &setElites);
+  emscripten::function("settleReviews", &settle_reviews);
   emscripten::function("tableMove", &tableMove);
   emscripten::function("selfplay", &selfplay);
   emscripten::function("zooSelfplay", &zooSelfplay);

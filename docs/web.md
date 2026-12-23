@@ -1,6 +1,6 @@
 # The engine in the browser
 
-The web viewer (`web/`) opens a game record and steps through it move by move, on the same board as the game itself. The rules that rebuild each position are the C++ engine, compiled to WebAssembly with Emscripten, so the page needs no server: it is a static site, and a record never leaves the computer it is opened on. Later steps put the win chances and the move grades on the same page.
+The site (`web/`) is static: a start page, a game against three bots, and the review of a finished game on the same board. The rules and the bots are WebAssembly, so there is no server and a game never leaves the computer it was played on.
 
 ## Building
 
@@ -46,8 +46,27 @@ The viewer does not draw its own board. It imports catan-project's `Board` compo
 
 What this costs:
 - Building the viewer needs catan-project checked out next to this repo, as the difference test already does. The published page has no such link: Vite copies everything it needs into `web/dist`.
-- The page is React (`web/src/App.tsx`), one component per tab in `web/src/pages/`: Start, Replay and Engine. The page is a demo for a first visit, so it shows the strongest few results and leaves the rest to `docs/`; the old `#/performance` and `#/how-it-works` links land on Engine. Under the replay the page shows the chance to win (also a timeline to click), the review of the initial placement, and how much of each player's swing came from dice. Tabs are hash routes (`#/replay`), because GitHub Pages serves a single file and cannot route `/replay` back to it. Charts are hand-written SVG and divs (`web/src/components/Charts.tsx`), with no chart library. The numbers the page quotes from `docs/` live in one file, `web/src/facts.ts`. Vite's `dedupe` makes catan-project's files use the viewer's React, since two copies on one page break React.
+- The page is React (`web/src/App.tsx`), one component per tab in `web/src/pages/`: Start, Replay and Engine. The page is a demo for a first visit, so it shows the strongest few results and leaves the rest to `docs/`; the old `#/performance` and `#/how-it-works` links land on Engine. The review has the game in a few facts on top (`components/Summary.tsx`, `summary.ts`), then the board next to the move it shows with its grade, the chance to win as a timeline to click, and the opening settlements and the luck split below; on a phone these become one column with the board and its move first. Tabs are hash routes (`#/replay`), because GitHub Pages serves a single file and cannot route `/replay` back to it. Charts are hand-written SVG and divs (`web/src/components/Charts.tsx`), with no chart library. The numbers the page quotes from `docs/` live in one file, `web/src/facts.ts`. Vite's `dedupe` makes catan-project's files use the viewer's React, since two copies on one page break React.
 - `web/src/view.ts` fills the parts of `GameView` the board reads; the rest (log, timers) gets neutral values. A new field the board starts to read shows up as a type error in `npm run build`, because `tsc` checks catan-project's files too.
+
+## The play page
+
+`play.html` (`web/src/play/`) is catan-project's game without its server: one person against three bots, to 10 points.
+
+```
+PlayPage (React)  ── action ──►  Table (Rust rules, WebAssembly)  ──► view for the person ──► GameScreen
+                                        │ record so far
+                                        ▼
+                                 bots-worker (C++ engine, WebAssembly) ── action ──► Table
+```
+
+- **The rules are catan-project's own Rust crate**, compiled for `wasm32-unknown-unknown` (`server/rules-wasm` there, built by `scripts/build-table.sh` here). The table hands out the same view per seat the server would send, so the person never receives the other hands, and it writes the same game record, which the review opens.
+- **The screen is catan-project's `GameScreen`**, through the same `@platform` alias as the board.
+- **The bots run in a Web Worker**, so a searching bot never freezes the page. A worker gets the game's record and answers with a move (`tableMove` in `wasm/bindings.cpp`). Both levels know only what their seat could see.
+- **Levels.** Normal is the hard bot of catan-project with manners ([zoo.md](zoo.md)); hard is the searching bot ([mcts.md](mcts.md)).
+- **A game survives a reload**: its record is in `localStorage` and is replayed when the page opens. After the end, "Review this game" opens `#/replay?from=play`, which reads the finished record from the same place.
+
+`web/scripts/play-e2e.mjs` plays a whole game on both levels in a headless browser, reloads in the middle, opens the review and fails on any error in the console. `scripts/check.sh` runs it.
 
 ## Review this game
 
@@ -63,14 +82,14 @@ game page -> viewer:   {type: "catan-review:record", version: 1, record, label, 
 - **The viewer speaks first.** A message posted to a window whose page has not loaded yet is lost, so the game page waits for `ready` before it sends. It answers every `ready` for half an hour, so a reload of the viewer gets the game again.
 - **Who may talk to whom.** The game page sends the record only to the viewer's origin (`postMessage(..., origin)`), so if the tab navigates elsewhere the browser drops it, and it listens only to the window it opened. The viewer takes records only from its own opener, but from any origin: a browser extension or another platform can use the same door. A record is data to look at, checked like any file (`web/src/adapters.ts`).
 - **The record never leaves the computer.** It goes from tab to tab, not over the network or into a URL. The cost: a review cannot be shared as a link.
-- **The review is the asking player's.** `seat` says who clicked. The viewer draws that player's chance on top with the others faded, puts them first in the luck split, lists only their settlements in the setup review (the others on request) and reviews those first. The others stay as context: a player's chance moves with everyone's dice and moves. "Review for" switches to another seat; a record opened from a file starts with its first person.
+- **The review is the asking player's.** `seat` says who clicked. The viewer draws that player's chance on top with the others faded, puts them first in the luck split, lists only their settlements in the setup review (the others on request) and reviews those first. The others stay as context: a player's chance moves with everyone's dice and moves. A click on a player switches to that seat; a record opened from a file starts with its first person.
 - `#/replay?from=opener` without an opener (a bookmark, a reload after the game tab closed) says so and shows the example game.
 
 Code: `web/src/handoff.ts` here, `frontend/src/net/review.ts` in catan-project, whose end-to-end test plays a game and checks that a stand-in viewer receives its record. `VITE_REVIEW_URL` points the game at a local viewer (`npm run dev -- --port 5174`).
 
 ## The start page
 
-The start page is for players: it replays the example game with Alice's review following along (the chance curve, the luck split, the setup heat map while the settlements go down), and the moves that lost the runner-up the most, each with the best move and why. The review is computed ahead of time by `node web/scripts/review-example.mjs` (about 40 s on 15 threads) into `web/public/example-review.json`, 13 KB gzipped, so the page shows it at once, also on a phone. The numbers are the ones Replay computes live for the same game: the same module, seeds and playouts per point; `web/src/review.test.ts` plays a sample of points again and compares. Rerun the script after any change to the engine, the bots or the elites that changes playouts.
+The start page is for players: it leads to the play page and replays the example game with the review of Boole, the bot that lost by a point, following along (the chance curve, the luck split, the setup heat map while the settlements go down), and the moves that cost it the most, each with the best move and why. The review is computed ahead of time by `node web/scripts/review-example.mjs` (about 40 s on 15 threads) into `web/public/example-review.json`, 13 KB gzipped, so the page shows it at once, also on a phone. The numbers are the ones Replay computes live for the same game: the same module, seeds and playouts per point; `web/src/review.test.ts` plays a sample of points again and compares. Rerun the script after any change to the engine, the bots or the elites that changes playouts.
 
 ## Speed
 
@@ -81,7 +100,7 @@ build/release/tools/catan_selfplay --games 20000
 node web/scripts/selfplay-node.mjs --games 20000
 ```
 
-## Not done yet
+## What it does not do
 
 - Hidden information: the viewer shows everything (stolen cards, development cards), which is right for reviewing a finished game. The move grades judge a move only by what the player knew ([move-review.md](move-review.md)), but the board still shows every hand.
-- Records from other sites: the converter interface ([converters.md](converters.md)) has one adapter, catan-project's. Colonist records need the company's written permission first (step 17, see [plan.md](plan.md#why-the-colonist-step-is-conditional)).
+- Records from other sites: the converter interface ([converters.md](converters.md)) has one adapter, catan-project's, and no other is planned.

@@ -4,7 +4,8 @@
 // components.
 
 import type { ChanceRun, Counts, ChancePoint } from './chances';
-import type { Decision, GradeRun, MoveReview } from './grades';
+import { loadEngine } from './engine';
+import { settled, type Decision, type GradeRun, type MoveReview } from './grades';
 import type { Review, SetupMove, SetupRun } from './setup';
 
 export interface ExampleReviewFile {
@@ -48,7 +49,12 @@ export function exampleReview(): Promise<ExampleReview> {
       if (!r.ok) throw new Error(`example-review.json: HTTP ${r.status}`);
       return r.json() as Promise<ExampleReviewFile>;
     })
-    .then(fromFile);
+    .then(async (file) => {
+      const review = fromFile(file);
+      // The file holds what the workers of a live review send
+      const { settleReviews } = await loadEngine();
+      return { ...review, grades: { ...review.grades, reviews: settled(review.grades.reviews, settleReviews) } };
+    });
   loaded.catch(() => (loaded = null));
   return loaded;
 }

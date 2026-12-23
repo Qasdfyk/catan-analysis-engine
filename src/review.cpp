@@ -128,6 +128,64 @@ bool has_port(const Game& g, int seat, int type) {
   return false;
 }
 
+// Whether `played` is one of several answers `seat` could give now. Once
+// someone has taken an offer, the trade is theirs whatever the others say.
+bool answers(const Game& g, int seat, const Action& played) {
+  if (played.kind == ActionKind::kRespondTrade && g.offer.accepted != 0) return false;
+  return (played.kind == ActionKind::kRespondTrade || played.kind == ActionKind::kDiscard) &&
+         answer_candidates(g, seat).size() > 1;
+}
+
+// What a hand pays for, as names; the board may still have no place for it.
+json pays_for(const Cards& hand) {
+  json out = json::array();
+  const auto covers = [&](const Cards& cost) {
+    for (std::size_t r = 0; r < hand.size(); ++r) {
+      if (hand[r] < cost[r]) return false;
+    }
+    return true;
+  };
+  if (covers(kCityCost)) out.push_back("city");
+  if (covers(kSettlementCost)) out.push_back("settlement");
+  if (covers(kDevCardCost)) out.push_back("development card");
+  if (covers(kRoadCost)) out.push_back("road");
+  return out;
+}
+
+// The names in `a` that are not in `b`.
+json without(const json& a, const json& b) {
+  json out = json::array();
+  for (const json& x : a) {
+    if (std::find(b.begin(), b.end(), x) == b.end()) out.push_back(x);
+  }
+  return out;
+}
+
+// What the playouts say the move played costs (see explain in review.hpp).
+void add_measured(json& why, const MoveReview& r, int players) {
+  static constexpr std::array<const char*, kPointSourceCount> kNames = {"settlements", "cities", "longest_road",
+                                                                        "largest_army", "victory_cards"};
+  static constexpr std::array<double, kPointSourceCount> kEach = {1, 2, 2, 2, 1};  // points for one of them
+  int most = 0;
+  for (int i = 1; i < kPointSourceCount; ++i) {
+    if (r.best_ends[at(i)] - r.played_ends[at(i)] > r.best_ends[at(most)] - r.played_ends[at(most)]) most = i;
+  }
+  if (r.best_ends[at(most)] - r.played_ends[at(most)] >= 0.1) {
+    why["shift"] = {{"source", kNames[at(most)]},
+                    {"best", r.best_ends[at(most)] / kEach[at(most)]},
+                    {"played", r.played_ends[at(most)] / kEach[at(most)]}};
+  }
+  int rival = -1;
+  for (int s = 0; s < players; ++s) {
+    if (s == r.seat) continue;
+    const auto gain = [&](int o) { return r.played_wins[at(o)] - r.best_wins[at(o)]; };
+    if (rival < 0 || gain(s) > gain(rival)) rival = s;
+  }
+  if (rival >= 0 && r.played_wins[at(rival)] - r.best_wins[at(rival)] >= 0.02) {
+    why["rival"] = {{"seat", rival}, {"best", r.best_wins[at(rival)]}, {"played", r.played_wins[at(rival)]}};
+  }
+}
+
 bool builds(ActionKind k) noexcept {
   return k == ActionKind::kBuildSettlement || k == ActionKind::kUpgradeCity || k == ActionKind::kBuildRoad ||
          k == ActionKind::kBuyDevCard;
@@ -150,17 +208,39 @@ std::vector<ReviewDecision> review_decisions(const json& record, int seat, bool 
   std::vector<ReviewDecision> out;
   TablePosition p;
   p.game = game_from_record(record);
+  // Per seat, its last decision with nothing left to chance since; -1 none.
+  std::array<int, kMaxPlayers> open{};
+  open.fill(-1);
   if (!record.contains("events") || !record["events"].is_array()) throw RecordError("record has no events");
   for (const json& event : record["events"]) {
     const Game& g = p.game;
     const int actor = event.value("seat", -1);
-    if (!g.game_over && actor >= 0 && (seat < 0 || actor == seat) && (setup || g.phase != Phase::kSetup) &&
-        searched_decision(g, actor)) {
-      const std::optional<Action> played = action_from_event(event);
-      if (played && search_candidates(g, actor, std::nullopt).size() > 1) {
+    const std::optional<Action> played = action_from_event(event);
+    if (!g.game_over && actor >= 0 && actor < g.player_count && (seat < 0 || actor == seat) &&
+        (setup || g.phase != Phase::kSetup)) {
+      const bool own_turn = searched_decision(g, actor);
+      if (played && (own_turn ? search_candidates(g, actor, std::nullopt).size() > 1 : answers(g, actor, *played))) {
         p.memory.sync(g);
-        out.push_back({p.events, actor, g, p.belief.known[at(actor)], p.memory, *played});
+        ReviewDecision d{p.events, actor, g, p.belief.known[at(actor)], p.memory, *played, false};
+        if (g.offer.open) {
+          // Who made an offer or took it has shown the cards for it.
+          for (int s = 0; s < g.player_count; ++s) {
+            const bool took = (g.offer.accepted >> s & 1U) != 0;
+            if (s == actor || (s != g.offer.proposer && !took)) continue;
+            const Cards& shown = took ? g.offer.get : g.offer.give;
+            for (std::size_t r = 0; r < shown.size(); ++r) d.known[at(s)][r] = std::max(d.known[at(s)][r], shown[r]);
+          }
+        }
+        // The turn this seat is in the middle of goes on with this decision.
+        int& before = open[at(actor)];
+        if (before >= 0 && own_turn && out[at(before)].game.turn_number == g.turn_number) out[at(before)].leads_on = true;
+        before = own_turn ? static_cast<int>(out.size()) : -1;
+        out.push_back(std::move(d));
       }
+    }
+    if (played && (played->kind == ActionKind::kRollDice || played->kind == ActionKind::kSteal ||
+                   played->kind == ActionKind::kBuyDevCard || played->kind == ActionKind::kPlayMonopoly)) {
+      open.fill(-1);
     }
     apply_record_event(p, event);
   }
@@ -206,11 +286,76 @@ MoveReview review_decision(const ReviewDecision& d, const ReviewConfig& config, 
   r.played_now = now(played);
   r.grade = grade_of(r.loss, r.error, same, config.thresholds);
   r.within_noise = !same && r.loss < config.thresholds.z * r.error;
+  r.confirmed = best.confirm.playouts;
+  r.leads_on = d.leads_on;
+  const auto ends = [&](const GoldenMove& m, auto& points, auto& wins) {
+    const double n = std::max(1, m.confirm.playouts);
+    for (std::size_t i = 0; i < points.size(); ++i) points[i] = m.confirm_points[i] / n;
+    for (int s = 0; s < d.game.player_count; ++s) wins[at(s)] = m.confirm.share(s);
+  };
+  ends(best, r.best_ends, r.best_wins);
+  ends(played, r.played_ends, r.played_wins);
   return r;
 }
 
-json explain(const ReviewDecision& d, const MoveReview& r) {
-  if (r.grade < Grade::kInaccuracy) return nullptr;
+void settle_turns(std::span<MoveReview> reviews, const GradeThresholds& t) {
+  const auto variance = [](double p, int n) { return n > 0 ? p * (1 - p) / n : 0.0; };
+  for (std::size_t i = reviews.size(); i-- > 1;) {
+    const MoveReview& next = reviews[i];
+    MoveReview& r = reviews[i - 1];
+    if (!r.leads_on || r.confirmed == 0 || next.confirmed == 0) continue;
+    // `next` is settled already: the best the player could still do.
+    const double still = std::max(next.best_value, next.played_value);
+    if (still <= r.played_value) continue;
+    r.settled = true;
+    r.played_value = still;
+    if (r.grade == Grade::kBest) {
+      r.best_value = still;
+      continue;
+    }
+    r.loss = r.best_value - still;
+    r.error = std::sqrt(variance(r.best_value, r.confirmed) + variance(still, next.confirmed));
+    r.within_noise = r.loss < t.z * r.error;
+    // Two noisy values: never a worse grade than before.
+    r.grade = std::min(r.grade, grade_of(r.loss, r.error, false, t));
+  }
+}
+
+void settle_turns_json(json& reviews, const GradeThresholds& t) {
+  std::vector<MoveReview> list;
+  for (const json& j : reviews) {
+    MoveReview r;
+    r.played_value = j.at("played_value").get<double>();
+    r.best_value = j.at("best_value").get<double>();
+    r.loss = j.at("loss").get<double>();
+    r.error = j.at("error").get<double>();
+    r.within_noise = j.at("within_noise").get<bool>();
+    r.confirmed = j.at("confirmed").get<int>();
+    r.leads_on = j.at("leads_on").get<bool>();
+    for (int g = 0; g < kGradeCount; ++g) {
+      if (j.at("grade") == grade_name(static_cast<Grade>(g))) r.grade = static_cast<Grade>(g);
+    }
+    list.push_back(r);
+  }
+  settle_turns(list, t);
+  for (std::size_t i = 0; i < list.size(); ++i) {
+    const MoveReview& r = list[i];
+    if (!r.settled) continue;
+    json& j = reviews[i];
+    j["played_value"] = r.played_value;
+    j["best_value"] = r.best_value;
+    j["loss"] = r.loss;
+    j["error"] = r.error;
+    j["within_noise"] = r.within_noise;
+    j["grade"] = grade_name(r.grade);
+    j["settled"] = true;
+    if (r.grade < Grade::kInaccuracy) j["why"] = nullptr;
+  }
+}
+
+namespace {
+
+json reason(const ReviewDecision& d, const MoveReview& r) {
   const int seat = d.seat;
   const Game& g = d.game;
   const Action& best = r.best;
@@ -218,6 +363,27 @@ json explain(const ReviewDecision& d, const MoveReview& r) {
 
   if (r.best_now >= 0.5 && r.played_now <= r.best_now - 0.25) {
     return {{"kind", "wins_now"}, {"best_now", r.best_now}, {"played_now", r.played_now}};
+  }
+  if (best.kind == ActionKind::kDiscard) {
+    const auto kept = [&](const Action& a) {
+      Cards hand = g.players[at(seat)].resources;
+      for (std::size_t c = 0; c < hand.size(); ++c) hand[c] -= a.give[c];
+      return pays_for(hand);
+    };
+    const json keeps = without(kept(best), kept(played));
+    if (keeps.empty()) return {{"kind", "later"}};
+    return {{"kind", "discard"}, {"keeps", keeps}};
+  }
+  if (best.kind == ActionKind::kRespondTrade) {
+    Cards hand = g.players[at(seat)].resources;
+    const json before = pays_for(hand);
+    for (std::size_t c = 0; c < hand.size(); ++c) hand[c] += g.offer.give[c] - g.offer.get[c];
+    return {{"kind", "trade"},
+            {"accepted", played.accept},
+            {"proposer", g.offer.proposer},
+            {"points", g.visible_points(g.offer.proposer)},
+            {"builds", without(pays_for(hand), before)},
+            {"breaks", without(before, pays_for(hand))}};
   }
   if (best.kind == ActionKind::kMoveRobber && played.kind == ActionKind::kMoveRobber) {
     const auto b = blocked(g, best.target);
@@ -276,12 +442,7 @@ json explain(const ReviewDecision& d, const MoveReview& r) {
     }
   }
   // A trade or a card that pays for something the move played does not.
-  const json can_best = affordable(gb, seat);
-  const json can_played = affordable(gp, seat);
-  json gained = json::array();
-  for (const json& b : can_best) {
-    if (std::find(can_played.begin(), can_played.end(), b) == can_played.end()) gained.push_back(b);
-  }
+  const json gained = without(affordable(gb, seat), affordable(gp, seat));
   const bool card_or_trade = best.kind == ActionKind::kTradeWithBank || best.kind == ActionKind::kConfirmTrade ||
                              best.kind == ActionKind::kPlayYearOfPlenty || best.kind == ActionKind::kPlayMonopoly;
   if (card_or_trade && !gained.empty()) return {{"kind", "enables"}, {"builds", gained}};
@@ -331,6 +492,15 @@ json explain(const ReviewDecision& d, const MoveReview& r) {
   return {{"kind", "later"}};
 }
 
+}  // namespace
+
+json explain(const ReviewDecision& d, const MoveReview& r) {
+  if (r.grade < Grade::kInaccuracy) return nullptr;
+  json why = reason(d, r);
+  if (why["kind"] != "wins_now") add_measured(why, r, d.game.player_count);
+  return why;
+}
+
 json review_json(const MoveReview& r) {
   return {{"state", r.state},
           {"seat", r.seat},
@@ -347,7 +517,10 @@ json review_json(const MoveReview& r) {
           {"best_now", r.best_now},
           {"played_now", r.played_now},
           {"candidates", r.candidates},
-          {"playouts", r.playouts}};
+          {"playouts", r.playouts},
+          {"confirmed", r.confirmed},
+          {"leads_on", r.leads_on},
+          {"settled", r.settled}};
 }
 
 ReviewSummary summarize(std::span<const MoveReview> reviews) {

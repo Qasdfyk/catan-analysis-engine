@@ -43,7 +43,7 @@ PUCT, the selection rule of AlphaZero (Silver et al. 2017), adds a prior P to ea
 
     Q + c · P · sqrt(A) / (1 + n)
 
-with Q the move's share of won playouts (its parent's for a move not yet tried), n its visits and A its availability. Moves with a high prior are tried first and kept longer; the others need results to catch up. AlphaZero takes P from its policy network. We have no network yet, but we have a good policy: the zoo bot. Its move gets P = 0.5 and the other moves share the other half. In step 16 a policy network takes its place.
+with Q the move's share of won playouts (its parent's for a move not yet tried), n its visits and A its availability. Moves with a high prior are tried first and kept longer; the others need results to catch up. AlphaZero takes P from its policy network. We have no network, but we have a good policy: the zoo bot. Its move gets P = 0.5 and the other moves share the other half.
 
 Tuning against three hard bots at 400 playouts per decision, 600 games each on the same deals (seed 1), `--mcts-c` (± is the 95% interval):
 

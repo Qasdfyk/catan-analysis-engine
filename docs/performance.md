@@ -129,7 +129,7 @@ Next candidates, when they matter:
 
 The profile backs up the layout. With practically no cache misses and 3.5 instructions per cycle, the state of a game sits in L1 cache for the whole game. Array-of-structs versus struct-of-arrays and similar layout questions do not matter at this size. What mattered was the amount of work: recomputing the same answers. That is the usual lesson of profiling: measure first, then fix the algorithm before the bytes.
 
-Where layout will matter is many games at once: thousands of positions in a search tree, or batches of positions for the neural network. That is a question for steps 12 and 14.
+Where layout will matter is many games at once: thousands of positions in a search tree. The search of [mcts.md](mcts.md) turned out to spend its time in the playouts instead, so the layout stayed.
 
 ## Benchmarks
 

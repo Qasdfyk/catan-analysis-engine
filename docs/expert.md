@@ -1,6 +1,6 @@
 # The expert level and the golden positions
 
-Step 12b of the plan. The searching bot of [mcts.md](mcts.md) leaves the arena: it plays on the platform as the "expert" level, against people. And a set of positions from real games gets a deep analysis once, frozen as golden positions (set B, next to set A and the sanity positions C of [arena.md](arena.md)) for the move grading of step 13 and for the network later.
+Step 12b of the plan. The searching bot of [mcts.md](mcts.md) leaves the arena: it plays on the platform as the "expert" level, against people. And a set of positions from real games gets a deep analysis once, frozen as golden positions (set B, next to set A and the sanity positions C of [arena.md](arena.md)) for the move grading of step 13.
 
 Code: [`expert.hpp`](../include/catan/expert.hpp) (a running game rebuilt from its record, and the move), [`tools/expert.cpp`](../tools/expert.cpp) (`catan_expert`, the program the platform runs), [`golden.hpp`](../include/catan/golden.hpp) (the label of a position) and [`tools/golden.cpp`](../tools/golden.cpp) (`catan_golden`, which builds the set). On the platform's side: `gateway/internal/bot/expert.go` in catan-project.
 
@@ -53,7 +53,7 @@ and its Docker image builds the engine from this repository (the `engine` stage 
 
 ## Golden positions (set B)
 
-Set A of [arena.md](arena.md) scores a whole position: who wins from here. Step 13 needs more: how much each move loses against the best one. That needs many more playouts per position than a review can spend, so it is done once, deeply, and frozen. A cheaper method (the move grading, later the network) is then checked against these labels and never trained on them.
+Set A of [arena.md](arena.md) scores a whole position: who wins from here. Step 13 needs more: how much each move loses against the best one. That needs many more playouts per position than a review can spend, so it is done once, deeply, and frozen. A cheaper method (the move grading) is then checked against these labels and never trained on them.
 
 ```bash
 build/release/tools/catan_golden --per-game 2 --threads 14 --out data/golden-b.jsonl records/*.json

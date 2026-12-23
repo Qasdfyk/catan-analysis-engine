@@ -60,7 +60,7 @@ two whatever the later dice. We took it out.
 
 A precise split needs a value function cheap enough to average over all 36
 rolls at every turn. GNU Backgammon measures luck the same way, with its
-network. The value network of steps 14 to 16 is for that. Until then the page
+network. We have none ([plan.md](plan.md#left-out-on-purpose)), so the page
 shows the split with 95% intervals. These come from 10 passes over the game
 that use disjoint playouts, so each pass is an independent estimate (batch
 means), and the page calls the split a rough guide.

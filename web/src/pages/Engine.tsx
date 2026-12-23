@@ -168,7 +168,7 @@ function Architecture() {
         <span className="arch-label">built three ways</span>
         {box('Native', ['catan_selfplay, catan_replay', 'Google Benchmark, perf'])}
         {box('Python module (pybind11)', ['difference test against game.py', 'after every single action'])}
-        {box('WebAssembly (Emscripten)', ['this page: replay, benchmark', 'same checksum as native'], 'web')}
+        {box('WebAssembly (Emscripten)', ['this page: bots, review, benchmark', 'same checksum as native'], 'web')}
       </div>
     </div>
   );
@@ -293,8 +293,8 @@ function Testing() {
         <div className="section-head">
           <h2>Same rules as the game, checked</h2>
           <p>
-            The engine will judge moves made on the platform, so its rules must equal <code>game.py</code>'s exactly. A test
-            loads both into one Python process and plays them side by side.
+            A review is only as good as its rules, so they must equal <code>game.py</code>'s, the reference, exactly. A test loads
+            both into one Python process and plays them side by side.
           </p>
         </div>
         <ol className="steps panel">
@@ -342,7 +342,7 @@ function Testing() {
   );
 }
 
-const TOOLS = ['C++20', 'Go', 'CMake presets', 'GoogleTest', 'Google Benchmark', 'ASan + UBSan', 'perf', 'pybind11', 'Emscripten + embind', 'Web Workers', 'TypeScript', 'React', 'Vite', 'Vitest'];
+const TOOLS = ['C++20', 'Rust', 'Go', 'CMake presets', 'GoogleTest', 'Google Benchmark', 'ASan + UBSan', 'perf', 'pybind11', 'Emscripten + embind', 'Web Workers', 'TypeScript', 'React', 'Vite', 'Vitest'];
 
 export function Engine() {
   const [text, setText] = useState<string | null>(null);

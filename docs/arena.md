@@ -59,7 +59,7 @@ What this says:
 - **Fixed dice do not keep games together.** After a different move the bots hold different cards, so the same roll means something different within a turn or two, as with the common random numbers of [win-chances.md](win-chances.md).
 - **Pairing helps only when the opponents vary** (1.2× fewer games with random zoo opponents, which both players meet, nothing against fixed hard bots).
 
-So `plain` is the default, `--baseline` is worth it when opponents are drawn at random, and the real savings must come from elsewhere: from SPRT (below), and later from a value network that can subtract the luck of each roll from the result (control variates; AIVAT does this for poker).
+So `plain` is the default, `--baseline` is worth it when opponents are drawn at random, and the real savings must come from elsewhere: from SPRT (below). (Subtracting the luck of each roll from the result, as AIVAT does for poker, needs a fast value function, which we do not have.).
 
 ### SPRT
 
@@ -165,7 +165,7 @@ Calibration, Monte Carlo with the game's own bots:
 
 On the platform's tournament records (step 10) the same estimate was too sure of itself at 80–90%. Here, where the games and the playouts are the same process (the same C++ bots, no network delays or fallbacks), it is not: every bucket's mean is inside its interval. The gap there came from the difference between the platform's games and the simulation, not from Monte Carlo itself. With random zoo bots instead of the game's own, three buckets fall just outside, and it is slightly too unsure of the leader (64–75% said, 69–81% won): it does not know that the leader's bot is a good one.
 
-A value network has to beat 0.150 clearly and get near or below 0.126, at a fraction of the cost (200 playouts of 4,000 positions take about a minute on 16 threads).
+Anything that replaces the playouts has to beat 0.150 clearly and get near or below 0.126, at a fraction of the cost (200 playouts of 4,000 positions take about a minute on 16 threads).
 
 ## Sanity positions C
 

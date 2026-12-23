@@ -6,3 +6,4 @@
 .level span span { display: block; }
 .leave { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; font-size: 14px; }
 .topbar .link { white-space: nowrap; }
+.center-page .card > a { justify-self: center; align-self: center; color: var(--muted); font-size: 14px; }

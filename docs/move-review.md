@@ -1,6 +1,6 @@
 # Move review: every decision graded
 
-Step 13 of the plan. Each decision of a player in a finished game gets a grade from **best** to **blunder**, by how much of their chance to win it gave away against the best move, judged only on what that player could see, and a short "why". Code: [`review.hpp`](../include/catan/review.hpp), [`review.cpp`](../src/review.cpp), the tool [`tools/review.cpp`](../tools/review.cpp) (`catan_review`) and the tests in [`tests/review_test.cpp`](../tests/review_test.cpp). On the page (release 4): `web/src/grades.ts`, `web/src/why.ts` and `web/src/components/MoveReview.tsx`, see [On the page](#on-the-page).
+Step 13 of the plan. Each decision of a player in a finished game gets a grade from **best** to **blunder**, by how much of their chance to win it gave away against the best move, judged only on what that player could see, and a short "why". Code: [`review.hpp`](../include/catan/review.hpp), [`review.cpp`](../src/review.cpp), the tool [`tools/review.cpp`](../tools/review.cpp) (`catan_review`) and the tests in [`tests/review_test.cpp`](../tests/review_test.cpp). On the page: `web/src/grades.ts`, `web/src/why.ts`, `web/src/summary.ts` and `web/src/components/MoveReview.tsx`, see [On the page](#on-the-page).
 
 ## How one decision is graded
 
@@ -13,7 +13,19 @@ A review does for every decision what the golden positions of [expert.md](expert
 
 A playout makes the move, lets the hard bot finish the player's turn and MAP-Elites bots play everyone else to the end. About 2 800 playouts per decision, 0.12 s on 12 threads of an i7-11800H; a seat of a game has some 40 graded decisions, so one player's review takes about 5 s natively.
 
-**Which decisions.** The turn (build, buy, play a card, trade with the bank, end the turn, an offer the bot would make), the robber and the victim, wherever there is more than one move. Answering offers and discarding are left out, as in the search. The setup is left out by default (`--setup` adds it): the setup review of [setup-review.md](setup-review.md) grades it with ten times the playouts.
+**Which decisions.** The turn (build, buy, play a card, trade with the bank, end the turn, an offer the bot would make), the robber and the victim, wherever there is more than one move. Answers to offers are graded where the player could pay for the trade and nobody had accepted it yet; an accepted offer that somebody else then got is not a decision. A discard is compared with up to 24 others (`answer_candidates` in `golden.hpp`): the ones that keep the most useful cards, by what they still pay for. The setup is left out by default (`--setup` adds it): the setup review of [setup-review.md](setup-review.md) grades it with ten times the playouts.
+
+## A turn is judged as a whole
+
+A turn is several decisions, and a playout makes only the first of them: the hard bot plays the rest. That blamed moves for what the hard bot failed to do afterwards, even when the player went on to do it. In one real game a city was called a blunder, 44% against 57% for the best move, and the very next position, with that city built, was worth 57%. The city had cost nothing; the hard bot just would not have found the follow-up the player found.
+
+So the decisions of a turn are settled together (`settle_turns` in `review.hpp`). If the player's next graded decision comes in the same turn, and nothing was left to chance in between (no roll, no stolen card, no development card drawn, no monopoly), then the move led to exactly that position, and it is worth at least the best the player could still do there:
+
+    value of the move played = max(its own playouts, value of the best move of the next decision)
+
+The last decision of a turn is settled first and the rest follow backwards, so a plan of four moves is judged by where it ends. A loss can only fall this way, never grow. What the player then failed to do is still counted, once, at the decision where they failed to do it.
+
+<!-- settle-numbers -->
 
 ## Loss, error and grade
 
@@ -104,32 +116,41 @@ A grade says how much a move cost, not what was wrong with it. `explain()` in `r
 | road_length | the best road makes the player's road longer | the holder of the Longest Road |
 | ended_turn | the move played ends the turn, the best one builds or buys | |
 | dev_card | the best move buys a development card | how many victory points and knights the player had not seen |
-| later | none of the above | "the difference shows up later in the playouts" |
+| discard | both discard | what the kept cards still pay for |
+| trade | the answer to an offer | who made it, their points, what the trade would have paid for or cost |
+| later | none of the above | only what was measured (below) |
 
-A reason states what the moves do, never more: the grade comes from the playouts alone, and a template must not claim what they did not measure. When the pips say the robber was placed well, the text says so and that the playouts favour the other hex for what follows. Words, not the facts, are left to the page, so the same facts can read differently there later.
+**What the playouts measured.** Many good moves change nothing on the spot, so the 800 confirmation playouts of both moves are also compared by how they end. Two facts can be added to any reason, or stand alone:
 
-On the 10 first games of the 4× hard tournament (1 803 decisions, 282 inaccuracies or worse): later 29%, road_length 20%, dev_card 18%, enables 12%, ended_turn 6%, robber 6%, road_spot 4%, wins_now 2%, the rest 2%. The first version, without enables, road_spot, road_length, dev_card and port, said "later" for 81%.
+- `shift`: the source of points the player ends up with less of after the move played: settlements, cities, the Longest Road, the Largest Army or victory point cards ("You end up with the Longest Road in 21% of the playouts instead of 48%");
+- `rival`: the opponent who wins more often after it ("Boole wins 41% of the playouts instead of 29%").
+
+Each is given only when the difference is clear of the noise.
+
+A reason states what the moves do or what was counted, never more: the grade comes from the playouts alone, and a template must not claim what they did not measure. When the pips say the robber was placed well, the text says so and that the playouts favour the other hex for what follows. Words, not the facts, are left to the page.
+
+<!-- why-numbers -->
 
 ## On the page
 
-The Replay tab grades every decision of the player under review in Web Workers (`grades.ts`, `grades-worker.ts`), each worker one decision at a time with catan_review's budget and seed (`reviewDecisionsJson` and `reviewMove` in `wasm/bindings.cpp`), so the move list fills in from the first turn: 40 decisions of the example game in about 14 s on 8 workers of an i7-11800H, while the chance curve and the setup review run alongside. What the page shows:
+The review grades every decision of one player in Web Workers (`grades.ts`, `grades-worker.ts`), each worker one decision at a time with catan_review's budget and seed (`reviewDecisionsJson` and `reviewMove` in `wasm/bindings.cpp`), while the chance curve and the setup review run alongside: about a minute for a long game on a laptop. The page settles the turns with the engine's own code (`settleReviews`), and holds a grade back while the next decision of the same turn is still being graded, so a mark never changes once it is shown. What the page shows:
 
-- a mark in the move list (✓ for best and good together, ?! inaccuracy, ? mistake, ?? blunder) and on the chance curve for inaccuracies and worse;
-- at a graded move, a card with the move played, the best move, both chances with the loss and its 95% interval, and "why"; the best move is drawn dashed on the board;
-- the count of grades and the five moves that lost the most, to jump to.
+- **a summary on top**: the result, the accuracy, the dice against the decisions, the turn that moved the player's chance the most, and the three decisions that cost the most, the opening settlements among them, each a click from the board;
+- **the move next to the board**: what happened, its grade, both chances, the better move and why; the better move is drawn dashed on the board, and two buttons jump between mistakes;
+- a mark in the move list (✓ for best and good together, ?! inaccuracy, ? mistake, ?? blunder) and on the chance curve for inaccuracies and worse.
 
-A player's grades are kept while the page stays on the game, so switching "Review for" and back does not start over. `scripts/check.sh` compares the module with the native build on a whole seat of a game (`web/scripts/review-node.mjs`, the same "review checksum" as `catan_review`), "why" included.
+A player's grades are kept while the page stays open, so switching to another player and back does not start over. `scripts/check.sh` compares the module with the native build on a whole seat of a game (`web/scripts/review-node.mjs`, the same "review checksum" as `catan_review`), settling and "why" included.
 
-The start page shows the example game's grades computed ahead (`web/scripts/review-example.mjs`). They are not Alice's, who had lost the game early and made few decisions after the setup, but Boole's, the bot that lost by a point: the more interesting review to show.
+The start page shows the example game's grades computed ahead (`web/scripts/review-example.mjs`): those of Boole, the bot that lost by a point.
 
-Above the grades the panel shows the player's accuracy, lichess's formula over the same losses: see [accuracy.md](accuracy.md).
+The accuracy is lichess's formula over the same losses: see [accuracy.md](accuracy.md).
 
 ## What this does not tell
 
-- **The values are chances against elites,** played out by the hard bot for the player. A move that suits a human plan the hard bot would not follow is valued as the hard bot would play it on. That is the main reason for the network of steps 14-16.
-- **One move at a time.** A turn is several decisions, and each is graded as if the hard bot played the rest of the turn. A plan of two moves whose first move looks bad on its own is graded on the first move alone.
-- **Trades between players** are graded only as the offer the player made. Answering offers is not graded yet.
-- **Games of bots.** How people's grades look is a question for set H.
+- **The values are chances against elites,** played out by the hard bot for the player. A move that suits a human plan the hard bot would not follow is valued as the hard bot would play it on.
+- **A plan the player dropped.** Settling uses what the player did next. A first move that only makes sense with a follow-up the player then missed is graded on what the hard bot makes of it.
+- **Table talk.** An answer to an offer is graded on the cards and the position, not on what it does to the mood at the table.
+- **Games of bots.** The thresholds and checks above are measured on bots. How people's grades look is still open ([plan.md](plan.md#still-open)).
 
 ## Running it
 

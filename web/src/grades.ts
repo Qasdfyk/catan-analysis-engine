@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import { workerCount } from './chances';
+import { loadEngine } from './engine';
 
 /** catan_review's defaults: 32 playouts a move to start, 2 finalists, 800 to confirm. */
 export const BUDGET = { first: 32, finalists: 2, confirm: 800 } as const;
@@ -24,13 +25,18 @@ export interface ActionJson {
   target?: number;
   first?: string;
   second?: string;
-  give?: Record<string, number>;
-  get?: Record<string, number>;
+  /** Cards by resource, in the order of RESOURCES. */
+  give?: number[];
+  get?: number[];
+  accept?: boolean;
 }
 
+/** Where the points of a player come from (PointSource of golden.hpp). */
+export type PointSource = 'settlements' | 'cities' | 'longest_road' | 'largest_army' | 'victory_cards';
+
 /** explain() of review.hpp: the facts behind "why", for an inaccuracy or worse. */
-export type Why =
-  | { kind: 'wins_now'; best_now: number; played_now: number }
+export type Why = Measured &
+  (| { kind: 'wins_now'; best_now: number; played_now: number }
   | { kind: 'robber'; best_hex: number; played_hex: number; best_blocks: number[]; played_blocks: number[]; leader: number }
   | { kind: 'victim'; best_victim: number; played_victim: number; points: number[]; cards: number[] }
   | { kind: 'longest_road' }
@@ -43,7 +49,17 @@ export type Why =
   | { kind: 'road_length'; best_length: number; played_length: number; holder: number; holder_length: number }
   | { kind: 'ended_turn' }
   | { kind: 'dev_card'; unseen: number; points: number; knights: number; my_knights: number; holder: number; holder_knights: number }
-  | { kind: 'later' };
+  | { kind: 'discard'; keeps: string[] }
+  | { kind: 'trade'; accepted: boolean; proposer: number; points: number; builds: string[]; breaks: string[] }
+  | { kind: 'later' });
+
+/** What the playouts measured about the move played (every kind but wins_now). */
+export interface Measured {
+  /** What the player ends up with less of: a share of playouts for the two awards, else a number. */
+  shift?: { source: PointSource; best: number; played: number };
+  /** The opponent who wins more often after it. */
+  rival?: { seat: number; best: number; played: number };
+}
 
 /** review_json() of review.hpp plus "why". Values are chances to win, 0..1. */
 export interface MoveReview {
@@ -65,6 +81,12 @@ export interface MoveReview {
   played_now: number;
   candidates: number;
   playouts: number;
+  /** Confirmation playouts behind each value. */
+  confirmed: number;
+  /** The player's next decision came in the same turn, nothing left to chance in between. */
+  leads_on: boolean;
+  /** The value of the move played was raised by what the player could still do (settle_turns). */
+  settled: boolean;
   why: Why | null;
 }
 
@@ -78,7 +100,7 @@ export interface Decision {
 export interface GradeRun {
   seat: number;
   decisions: Decision[];
-  /** reviews[k] of decisions[k], as they come in. */
+  /** reviews[k] of decisions[k], settled turn by turn, as they come in. */
   reviews: (MoveReview | undefined)[];
   workers: number;
   seconds: number;
@@ -110,19 +132,9 @@ export function byEvent(run: GradeRun | null): Map<number, MoveReview> {
   return out;
 }
 
-/**
- * The review to show at a position: the move just made (event pos − 1), or
- * the one about to be made. Null when neither is a graded decision.
- */
-export function reviewAt(run: GradeRun | null, pos: number): { review: MoveReview; made: boolean } | null {
-  if (!run) return null;
-  let next: MoveReview | null = null;
-  for (const r of run.reviews) {
-    if (!r) continue;
-    if (r.state === pos - 1) return { review: r, made: true };
-    if (r.state === pos) next = r;
-  }
-  return next && { review: next, made: false };
+/** The review of the move just made (event pos − 1), null when it is not a graded one. */
+export function reviewAt(run: GradeRun | null, pos: number): MoveReview | null {
+  return run?.reviews.find((r) => r?.state === pos - 1) ?? null;
 }
 
 /** Decisions per shown grade, among those graded so far. */
@@ -138,14 +150,46 @@ export function worstMoves(run: GradeRun | null, count = 5): MoveReview[] {
   return bad.sort((a, b) => b.loss - a.loss || a.state - b.state).slice(0, count);
 }
 
+/** Every decision has its final grade. */
+export const complete = (run: GradeRun | null): boolean =>
+  !!run && run.decisions.length > 0 && run.reviews.filter(Boolean).length === run.decisions.length;
+
+/**
+ * The reviews the page shows, from the workers' own: a move is worth at least
+ * the best its player could still do in the same turn (settle_turns in
+ * review.hpp). Where that next decision is not graded yet, the move waits
+ * for it rather than show a grade that may still change.
+ */
+export function settled(raw: (MoveReview | undefined)[], settle: (reviews: string) => string): (MoveReview | undefined)[] {
+  const out: (MoveReview | undefined)[] = [];
+  for (let from = 0; from < raw.length; from++) {
+    if (!raw[from]) continue;
+    let to = from;
+    while (raw[to + 1]) to++;
+    const answer = JSON.parse(settle(JSON.stringify(raw.slice(from, to + 1)))) as MoveReview[] | { failed: string };
+    if (!Array.isArray(answer)) throw new Error(answer.failed);
+    // The last one of the stretch may lead on to one still being graded.
+    let last = to;
+    while (last >= from && raw[last]?.leads_on) last--;
+    for (let k = from; k <= last; k++) out[k] = answer[k - from];
+    from = to;
+  }
+  return out;
+}
+
 // --- Running it ----------------------------------------------------------------
 
 function spawn(): Worker {
   return new Worker(new URL('./grades-worker.ts', import.meta.url), { type: 'module' });
 }
 
-// Grades already computed, per record and seat, while the page lives.
-const kept = new Map<string, GradeRun>();
+// Reviews already computed, as the workers sent them, per record and seat, while the page lives.
+interface Kept {
+  decisions: Decision[];
+  raw: (MoveReview | undefined)[];
+  seconds: number;
+}
+const kept = new Map<string, Kept>();
 const keyOf = (text: string, seat: number) => `${seat}:${text.length}:${text.slice(0, 64)}:${text.slice(-256)}`;
 
 /**
@@ -160,30 +204,30 @@ export function useMoveGrades(recordText: string | null, seat: number): GradeRun
     setRun(null);
     if (!recordText) return;
     const key = keyOf(recordText, seat);
-    const before = kept.get(key);
-    if (before && before.decisions.length > 0 && before.reviews.filter(Boolean).length === before.decisions.length) {
-      setRun(before);
-      return;
-    }
-    let stopped = false;
+    let live: Kept | null = kept.get(key) ?? null;
+    const before = live?.seconds ?? 0;
+    const isDone = () => !!live && live.raw.filter(Boolean).length === live.decisions.length;
     // Decisions are long jobs (about a second each), so all cores help; the
     // chance curve and the setup review share them for the first minute.
     const n = workerCount();
-    const workers = Array.from({ length: n }, spawn);
+    const workers = isDone() ? [] : Array.from({ length: n }, spawn);
     const t0 = performance.now();
-    let live: GradeRun | null = before ? { ...before, reviews: [...before.reviews], workers: n, error: '' } : null;
-    if (live) kept.set(key, live);
+    let stopped = false;
+    let gone = false;
+    let error = '';
     let order: number[] = [];
     let next = 0;
     let frame = 0;
+    const engine = loadEngine();
     const publish = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (!live) return;
-        live.seconds = (before?.seconds ?? 0) + (performance.now() - t0) / 1000;
-        // A copy for React; `live` itself stays the one being filled (and kept).
-        setRun({ ...live, reviews: [...live.reviews] });
+        void engine.then((e) => {
+          if (gone) return;
+          const { decisions, raw, seconds } = live ?? { decisions: [], raw: [], seconds: 0 };
+          setRun({ seat, decisions, reviews: settled(raw, e.settleReviews), workers: n, seconds, error });
+        });
       });
     };
     const stop = () => {
@@ -191,16 +235,15 @@ export function useMoveGrades(recordText: string | null, seat: number): GradeRun
       workers.forEach((w) => w.terminate());
     };
     const fail = (message: string) => {
-      // Not kept: the next visit tries again.
-      live = { ...(live ?? { seat, decisions: [], reviews: [], workers: n, seconds: 0 }), error: message };
+      error = message;
       publish();
       stop();
     };
     const give = (w: Worker) => {
       if (next < order.length) w.postMessage({ k: order[next++], seed: REVIEW_SEED, budget: BUDGET });
     };
-    const finished = () => !!live && live.reviews.filter(Boolean).length === live.decisions.length;
 
+    if (workers.length === 0) publish();
     workers.forEach((w) => {
       w.onerror = (e) => {
         e.preventDefault();
@@ -212,28 +255,28 @@ export function useMoveGrades(recordText: string | null, seat: number): GradeRun
         if (typeof data.error === 'string') return fail(data.error);
         if (data.decisions) {
           if (!live) {
-            live = { seat, decisions: data.decisions, reviews: [], workers: n, seconds: 0, error: '' };
+            live = { decisions: data.decisions, raw: [], seconds: 0 };
             kept.set(key, live);
           }
-          if (order.length === 0) order = data.decisions.map((_, k) => k).filter((k) => !live?.reviews[k]);
-          if (finished()) {
-            publish();
-            stop();
-            return;
-          }
-          give(w);
+          const { raw } = live;
+          if (order.length === 0) order = live.decisions.map((_, k) => k).filter((k) => !raw[k]);
+          publish();
+          if (isDone()) stop();
+          else give(w);
           return;
         }
         if (data.review && data.k !== undefined && live) {
-          live.reviews[data.k] = data.review;
+          live.raw[data.k] = data.review;
+          live.seconds = before + (performance.now() - t0) / 1000;
           publish();
-          if (finished()) stop();
+          if (isDone()) stop();
           else give(w);
         }
       };
       w.postMessage({ open: recordText, seat });
     });
     return () => {
+      gone = true;
       stop();
       cancelAnimationFrame(frame);
     };

@@ -39,6 +39,9 @@ const review = (over: Partial<MoveReview>): MoveReview => ({
   played_now: 0,
   candidates: 4,
   playouts: 2000,
+  confirmed: 800,
+  leads_on: false,
+  settled: false,
   why: null,
   ...over,
 });
@@ -58,7 +61,7 @@ describe('move phrases', () => {
     expect(actionText({ kind: 'upgrade_city', target: 0 }, names)).toMatch(/^a city on /);
     expect(actionText({ kind: 'steal', target: 1 }, names)).toBe('stealing from Ada');
     expect(actionText({ kind: 'trade_with_bank', first: 'wood', second: 'ore' }, names)).toBe('trading wood for ore with the bank');
-    expect(actionText({ kind: 'offer_trade', give: { wood: 1 }, get: { ore: 1 } }, names)).toBe('offering 1 wood for 1 ore');
+    expect(actionText({ kind: 'offer_trade', give: [1, 0, 0, 0, 0], get: [0, 0, 0, 0, 1] }, names)).toBe('offering 1 wood for 1 ore');
     expect(actionText({ kind: 'end_turn' }, names)).toBe('ending the turn');
   });
 });
@@ -113,10 +116,9 @@ describe('grades on the page', () => {
     expect(worstMoves(run).map((r) => r.state)).toEqual([20, 30]);
   });
 
-  it('finds the move just made, else the one about to be made', () => {
-    expect(reviewAt(run, 21)).toEqual({ review: run.reviews[1], made: true });
-    expect(reviewAt(run, 20)).toEqual({ review: run.reviews[1], made: false });
-    expect(reviewAt(run, 25)).toBeNull();
+  it('finds the move just made', () => {
+    expect(reviewAt(run, 21)).toBe(run.reviews[1]);
+    expect(reviewAt(run, 20)).toBeNull();
     expect([...byEvent(run).keys()]).toEqual([10, 20, 30]);
   });
 });

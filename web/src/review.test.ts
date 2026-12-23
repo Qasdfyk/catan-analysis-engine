@@ -67,5 +67,5 @@ describe('example review', () => {
     } finally {
       replay.delete();
     }
-  });
+  }, 30_000);
 });

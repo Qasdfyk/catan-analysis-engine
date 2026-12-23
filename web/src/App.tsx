@@ -2,6 +2,7 @@
 // Tabs are hash routes (#/replay): GitHub Pages serves one file and cannot
 // send /replay back to it, but a hash never reaches the server.
 
+import { Fragment } from 'react';
 import { PLATFORM_URL, REPO_URL } from './facts';
 import { useHashTab } from './hooks';
 import type { Tab } from './nav';
@@ -11,7 +12,7 @@ import { Start } from './pages/Start';
 
 const NAV: { tab: Tab; label: string }[] = [
   { tab: 'start', label: 'Start' },
-  { tab: 'replay', label: 'Replay' },
+  { tab: 'replay', label: 'Review' },
   { tab: 'engine', label: 'Engine' },
 ];
 
@@ -28,9 +29,12 @@ export function App() {
         </a>
         <nav>
           {NAV.map((n) => (
-            <a key={n.tab} href={`#/${n.tab === 'start' ? '' : n.tab}`} aria-current={tab === n.tab ? 'page' : undefined}>
-              {n.label}
-            </a>
+            <Fragment key={n.tab}>
+              <a href={`#/${n.tab === 'start' ? '' : n.tab}`} aria-current={tab === n.tab ? 'page' : undefined}>
+                {n.label}
+              </a>
+              {n.tab === 'start' && <a href="./play.html">Play</a>}
+            </Fragment>
           ))}
           <a className="nav-gh" href={REPO_URL} aria-label="Source on GitHub">
             GitHub ↗
@@ -44,9 +48,9 @@ export function App() {
       </main>
       <footer>
         <span>
-          <a href={REPO_URL}>catan-analysis-engine</a> · game records from <a href={PLATFORM_URL}>catan-project</a>
+          <a href={REPO_URL}>catan-analysis-engine</a> · rules and board from <a href={PLATFORM_URL}>catan-project</a>
         </span>
-        <span className="muted">Everything on this page runs in your browser.</span>
+        <span className="muted">Everything here runs in your browser. Not affiliated with Catan GmbH.</span>
       </footer>
     </>
   );

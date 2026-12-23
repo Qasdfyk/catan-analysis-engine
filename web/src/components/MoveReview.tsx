@@ -1,40 +1,37 @@
-// The move review on the page: the grade of the move at the shown position
-// with the best move and "why", the count of grades, the moves that lost
-// the most, the player's accuracy, and the best move marked on the board.
-// Numbers come from grades.ts and accuracy.ts, words from why.ts.
+// The move review on the page: the move at the shown position with its grade,
+// the better move and "why", and both moves marked on the board. Numbers
+// come from grades.ts and setup.ts, words from why.ts.
 
 import { getEdgeEndpoints, getVertexCoords, HEX_SIZE, hexToPixel } from '@platform/utils/hexLayout';
-import { PLAYER_COLORS } from '@platform/utils/labels';
-import {
-  BUDGET,
-  countGrades,
-  GRADE_LABEL,
-  GRADE_MARK,
-  reviewAt,
-  shown,
-  SHOWN_GRADES,
-  worstMoves,
-  type ActionJson,
-  type GradeRun,
-  type MoveReview,
-} from '../grades';
+import type { OpenGame } from '../engine';
+import { eventTextOf, possessive } from '../events';
+import { GRADE_LABEL, GRADE_MARK, reviewAt, shown, worstMoves, type ActionJson, type Grade, type GradeRun, type MoveReview } from '../grades';
+import { verdict, type Review as SetupReview, type SetupRun } from '../setup';
+import { gradeOfLoss, setupGrades } from '../summary';
 import type { Topology } from '../types';
 import { position } from '../view';
-import { runAccuracy } from '../accuracy';
-import { actionText, whyText, type Names } from '../why';
-import { fmt } from './Charts';
-import { seatName } from './GamePanels';
+import { actionText, cornerText, whyText, type Names } from '../why';
+import { Chip, seatName } from './GamePanels';
 
 // The viewBox of catan-project's Board, so the overlay lands on its corners.
 const EXTENT = HEX_SIZE * 5.3;
 const VIEW_BOX = `${-EXTENT} ${-EXTENT} ${EXTENT * 2} ${EXTENT * 2}`;
 
-const pct = (x: number) => `${(100 * x).toFixed(0)}%`;
-const pp = (x: number) => `${(100 * x).toFixed(1)} pp`;
+const pct = (x: number) => `${Math.round(100 * x)}%`;
+const pct1 = (x: number) => `${(100 * x).toFixed(1)}%`;
+
+/** The grade as a word, for a move on its own. */
+const GRADE_NAME: Record<Grade, string> = {
+  best: 'Best move',
+  good: 'Good move',
+  inaccuracy: 'Inaccuracy',
+  mistake: 'Mistake',
+  blunder: 'Blunder',
+};
 
 /** A grade as the chess-style mark, coloured by grade. */
-export function GradeMark({ review }: { review: MoveReview }) {
-  const g = shown(review.grade);
+export function GradeMark({ grade }: { grade: Grade }) {
+  const g = shown(grade);
   return (
     <span className={`grade-mark ${g}`} title={GRADE_LABEL[g]}>
       {GRADE_MARK[g]}
@@ -64,9 +61,8 @@ function Spot({ a, topo, color, dashed }: { a: ActionJson; topo: Topology; color
 
 /** Drawn over the board while a graded move is shown: the best move dashed white, the move played in the player's colour. */
 export function BestMoveSpot({ run, pos, topo, color }: { run: GradeRun | null; pos: number; topo: Topology; color: string }) {
-  const at = reviewAt(run, pos);
-  if (!at || shown(at.review.grade) === 'good') return null;
-  const { review } = at;
+  const review = reviewAt(run, pos);
+  if (!review || shown(review.grade) === 'good') return null;
   return (
     <svg className="board best-move" viewBox={VIEW_BOX} aria-label="The best move">
       <Spot a={review.played} topo={topo} color={color} />
@@ -75,185 +71,143 @@ export function BestMoveSpot({ run, pos, topo, color }: { run: GradeRun | null; 
   );
 }
 
-function Progress({ run }: { run: GradeRun }) {
-  const done = run.reviews.filter(Boolean).length;
-  const total = run.decisions.length;
-  if (run.precomputed) return <span className="muted small">{total} decisions, computed ahead by the same engine</span>;
-  if (total > 0 && done === total) {
-    return (
-      <span className="muted small">
-        {total} decisions in {run.seconds.toFixed(0)} s on {run.workers} workers
-      </span>
-    );
-  }
+/** The move at the shown position: what happened, and its grade when it is one the review grades. */
+export function MoveCard({ game, run, setup, names, pos, focus, onSeek }: MoveCardProps) {
+  const state = game.state(pos);
+  const event = pos > 0 ? game.record.events[pos - 1] : null;
+  const reviewed = run?.reviews.find((r) => r && r.state === pos - 1);
+  const settlement = setup?.moves.findIndex((m) => m.state === pos - 1) ?? -1;
+  const placed = settlement >= 0 ? setup?.reviews[settlement] : undefined;
+  const waiting = !reviewed && run?.decisions.some((d) => d.state === pos - 1);
+  const opening = setupGrades(setup, focus);
+  const found = reviewed?.grade ?? opening.get(pos - 1);
+  const grade = found ? shown(found) : null;
+  // The marks to jump between: the decisions worth a second look.
+  const marks = [
+    ...[...opening].flatMap(([at, g]) => (shown(g) !== 'good' ? [at + 1] : [])),
+    ...(run?.reviews ?? []).flatMap((r) => (r && shown(r.grade) !== 'good' ? [r.state + 1] : [])),
+  ];
+  const before = marks.filter((p) => p < pos).pop();
+  const after = marks.find((p) => p > pos);
   return (
-    <span className="muted small">
-      grading… {done} of {total || '?'} decisions
-    </span>
-  );
-}
-
-/**
- * The player's accuracy: lichess's formula over the share of their chance to
- * win each move gave away, 100 for a game of best moves. "So far" while grading.
- */
-function Accuracy({ run }: { run: GradeRun | null }) {
-  const a = runAccuracy(run);
-  if (!run || !a) return null;
-  const done = run.reviews.filter(Boolean).length === run.decisions.length;
-  return (
-    <div
-      className="accuracy"
-      title={`Each move scores by the share of the player's chance to win it gave away, scaled to a seat of four at the start (25%): 100 when it loses nothing, about 81 when it gives away a fifth of the chance (5 pp of 25%), about 65 for two fifths. The game is the mean of a mean weighted by how much the game was swinging (${a.weighted.toFixed(1)}) and the harmonic mean, which one blunder pulls down hard (${a.harmonic.toFixed(1)}).`}
-    >
-      <span className="accuracy-value">{a.accuracy.toFixed(1)}</span>
-      <span className="accuracy-label">
-        accuracy{done ? '' : ' so far'}
-        <span className="muted small"> · lichess's formula on the share of the chance lost, {a.decisions} decisions</span>
-      </span>
-    </div>
-  );
-}
-
-function Current({ review, made, names }: { review: MoveReview; made: boolean; names: Names }) {
-  const g = shown(review.grade);
-  const why = whyText(review, names);
-  const same = review.grade === 'best';
-  return (
-    <div className={`move-card ${g}`}>
+    <div className={`panel move-card ${grade ?? ''}`}>
       <div className="move-card-head">
-        <GradeMark review={review} />
-        <strong>{GRADE_LABEL[g]}</strong>
-        <span className="muted small">{made ? `turn ${review.turn}` : `next move · turn ${review.turn}`}</span>
+        <span className="muted small">{state.turn < 2 * names.players.length ? 'Setup' : `Turn ${state.turn}`}</span>
+        {state.dice && (
+          <span className="dice-pair" aria-label={`rolled ${state.dice[0] + state.dice[1]}`}>
+            <span className="die">{state.dice[0]}</span>
+            <span className="die">{state.dice[1]}</span>
+          </span>
+        )}
       </div>
-      <p>
-        Played: <b>{actionText(review.played, names)}</b>
-        {!same && (
+      <p className="move-card-event">
+        {event ? (
           <>
-            <br />
-            Best: <b className="best-move-text">{actionText(review.best, names)}</b>
+            <Chip seat={event.seat} players={names.players} />
+            <b>{seatName(names.players, event.seat)}</b> {eventTextOf(event, names.players)}
           </>
+        ) : (
+          'Start of the game'
         )}
       </p>
-      {same ? (
+      {reviewed && <Verdict review={reviewed} names={names} />}
+      {placed && <SettlementVerdict review={placed} names={names} />}
+      {waiting && <p className="muted small">Grading this move…</p>}
+      {!reviewed && !placed && !waiting && event && (
         <p className="muted small">
-          The review's best move: {pct(review.played_value)} chance to win after it, {review.candidates} moves compared.
-        </p>
-      ) : (
-        <p className="muted small">
-          Chance to win after the best move {pct(review.best_value)}, after this one {pct(review.played_value)}: {pp(review.loss)} lost
-          ± {pp(1.96 * review.error)}
-          {review.within_noise ? ', within the noise, so counted as good' : ''}.
+          {event.seat === focus ? 'Nothing to grade: there was no choice here, or it did not matter.' : `Not ${possessive(seatName(names.players, focus)).toLowerCase() === 'your' ? 'your' : possessive(seatName(names.players, focus))} move.`}
         </p>
       )}
-      {why && <p className="why">{why}</p>}
+      <div className="move-card-jump">
+        <button type="button" disabled={before === undefined} onClick={() => before !== undefined && onSeek(before)}>
+          ← Previous mistake
+        </button>
+        <button type="button" disabled={after === undefined} onClick={() => after !== undefined && onSeek(after)}>
+          Next mistake →
+        </button>
+      </div>
     </div>
   );
 }
 
-/**
- * The review of one player's moves: the move at the shown position, the
- * count of grades so far, and the moves that lost the most (click to go).
- */
-export function MoveReviewPanel({
-  run,
-  names,
-  pos,
-  focus,
-  onSeek,
-}: {
+interface MoveCardProps {
+  game: OpenGame;
   run: GradeRun | null;
+  setup: SetupRun | null;
   names: Names;
   pos: number;
   focus: number;
   onSeek: (pos: number) => void;
-}) {
-  const color = PLAYER_COLORS[names.players[focus]?.color] ?? '#888';
-  const at = reviewAt(run, pos);
-  const counts = countGrades(run);
-  const worst = worstMoves(run);
+}
+
+/** The chance after the move played as a bar, and what the best move adds to it. */
+function ChanceBar({ played, best }: { played: number; best: number }) {
   return (
-    <div className="panel chart-panel move-review">
-      <div className="chart-head">
-        <h3>
-          <span className="chip" style={{ background: color }} /> {seatName(names.players, focus)}'s moves
-        </h3>
-        {run ? <Progress run={run} /> : <span className="muted small">starting the engine…</span>}
-      </div>
-      {run?.error && <p className="message error small">The move review failed: {run.error}</p>}
-      <Accuracy run={run} />
-      <div className="grade-counts">
-        {SHOWN_GRADES.map((g) => (
-          <span key={g} className={`grade-count ${g}`}>
-            <span className={`grade-mark ${g}`}>{GRADE_MARK[g]}</span> <b className="mono">{counts[g]}</b> {GRADE_LABEL[g]}
-          </span>
-        ))}
-      </div>
-      {at ? (
-        <Current review={at.review} made={at.made} names={names} />
-      ) : (
-        <p className="muted small move-card-empty">
-          Step to one of {seatName(names.players, focus)}'s moves to see its grade, or pick one below. Graded: building,
-          buying and playing cards, trades they offer, the robber. Not graded: the setup (it has its own review), answers to
-          offers, discards.
-        </p>
-      )}
-      {worst.length > 0 && (
-        <>
-          <h4 className="small muted">Moves that lost the most</h4>
-          <ol className="worst">
-            {worst.map((r) => (
-              <li key={r.state}>
-                <button type="button" className={pos === r.state + 1 ? 'on' : ''} onClick={() => onSeek(r.state + 1)}>
-                  <GradeMark review={r} /> turn {r.turn}: {actionText(r.played, names)}
-                  <span className="mono small"> −{pp(r.loss)}</span>
-                </button>
-              </li>
-            ))}
-          </ol>
-        </>
-      )}
-      <p className="muted small chart-note">
-        Each decision: the moves the searching bot would consider, narrowed by successive halving, then {fmt(BUDGET.confirm)}{' '}
-        fresh playouts for the best one and the move played, with the same dice and hidden cards for both. Hidden cards are
-        drawn from what the player could know, never from the record. Grades by the chance to win lost: inaccuracy from 3 pp,
-        mistake from 6, blunder from 12.
-      </p>
+    <div className="chance-bar" role="img" aria-label={`${pct(played)} chance to win after this move, ${pct(best)} after the best one`}>
+      <span className="chance-played" style={{ width: pct1(played) }} />
+      <span className="chance-lost" style={{ width: pct1(Math.max(0, best - played)) }} />
     </div>
   );
 }
 
-/**
- * A finished review at a glance, for the start page: the count of grades and
- * the moves that lost the most, each with the best move and why. A click
- * takes the board there.
- */
-export function KeyMoves({ run, names, onSeek, count = 3 }: { run: GradeRun; names: Names; onSeek: (pos: number) => void; count?: number }) {
-  const counts = countGrades(run);
-  const color = PLAYER_COLORS[names.players[run.seat]?.color] ?? '#888';
+function Verdict({ review, names }: { review: MoveReview; names: Names }) {
+  const g = shown(review.grade);
+  const why = whyText(review, names);
+  const { played_value: played, best_value: best } = review;
   return (
-    <div className="panel chart-panel move-review">
-      <div className="chart-head">
-        <h3>
-          <span className="chip" style={{ background: color }} /> {seatName(names.players, run.seat)}'s moves
-        </h3>
-        <Progress run={run} />
-      </div>
-      <Accuracy run={run} />
-      <div className="grade-counts">
-        {SHOWN_GRADES.map((g) => (
-          <span key={g} className={`grade-count ${g}`}>
-            <span className={`grade-mark ${g}`}>{GRADE_MARK[g]}</span> <b className="mono">{counts[g]}</b> {GRADE_LABEL[g]}
-          </span>
-        ))}
-      </div>
-      <div className="key-moves">
-        {worstMoves(run, count).map((r) => (
-          <button type="button" key={r.state} className="key-move" onClick={() => onSeek(r.state + 1)} title="Show this move on the board">
-            <Current review={r} made names={names} />
-          </button>
-        ))}
-      </div>
+    <>
+      <p className="verdict-line">
+        <GradeMark grade={review.grade} /> <strong>{GRADE_NAME[review.grade]}</strong>
+        <span className="muted">{g === 'good' ? `${pct(Math.max(played, best))} to win` : `${pct(played)} to win instead of ${pct(best)}`}</span>
+      </p>
+      <ChanceBar played={played} best={g === 'good' ? played : best} />
+      {g !== 'good' && (
+        <p>
+          Better: <b className="best-move-text">{actionText(review.best, names)}</b>
+        </p>
+      )}
+      {why && <p className="why">{why}</p>}
+    </>
+  );
+}
+
+function SettlementVerdict({ review, names }: { review: SetupReview; names: Names }) {
+  if (!review.done || !review.loss || review.played < 0) return <p className="muted small">Comparing every corner…</p>;
+  const best = review.candidates[review.best];
+  const played = review.candidates[review.played];
+  const grade = verdict(review) === 'loss' ? gradeOfLoss(review.loss.loss) : 'good';
+  return (
+    <>
+      <p className="verdict-line">
+        <GradeMark grade={grade} /> <strong>{GRADE_NAME[grade]}</strong>
+        <span className="muted">
+          {shown(grade) === 'good' ? `${pct(played.value)} to win` : `${pct(played.value)} to win instead of ${pct(best.value)}`}
+        </span>
+      </p>
+      <ChanceBar played={played.value} best={shown(grade) === 'good' ? played.value : best.value} />
+      {shown(grade) !== 'good' && (
+        <p>
+          Better: <b className="best-move-text">a settlement on {cornerText(names, best.node)}</b>, the dashed ring. Green corners are as good as
+          the best, red ones far behind.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** The decisions that cost a player the most, each with the better move and why, for the start page. */
+export function KeyMoves({ run, names, onSeek, count = 3 }: { run: GradeRun; names: Names; onSeek: (pos: number) => void; count?: number }) {
+  return (
+    <div className="key-moves">
+      {worstMoves(run, count).map((r) => (
+        <button type="button" key={r.state} className={`key-move panel move-card ${shown(r.grade)}`} onClick={() => onSeek(r.state + 1)} title="Show this move on the board">
+          <p className="muted small">Turn {r.turn}</p>
+          <p className="move-card-event">
+            <b>{seatName(names.players, r.seat)}</b> chose {actionText(r.played, names)}
+          </p>
+          <Verdict review={r} names={names} />
+        </button>
+      ))}
     </div>
   );
 }

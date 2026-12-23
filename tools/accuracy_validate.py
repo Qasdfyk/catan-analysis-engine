@@ -4,8 +4,8 @@ and winners the way strength does?
 
 Reads the per-decision lines of `catan_review --out` and the records they came
 from, computes each player's accuracy per game with tests/accuracy_cases.py
-(the independent port of lichess), and prints for two formulas, lichess's as
-it is and ours with the relative loss:
+(the independent port of lichess), and prints for lichess's formula as it is,
+ours without the opening settlements, and ours as the page shows it:
 
   - the mean of each level with a 95% interval (normal, over players);
   - within each game, how often one level scored above another;
@@ -14,7 +14,7 @@ it is and ours with the relative loss:
 
 Players are named after their level ("hard 2" -> hard), as catan_review does.
 
-  build/release/tools/catan_review --threads 4 --out levels.jsonl RECORDS/*.json
+  build/release/tools/catan_review --setup --threads 4 --out levels.jsonl RECORDS/*.json
   python3 tools/accuracy_validate.py levels.jsonl RECORDS
 """
 import glob
@@ -35,16 +35,32 @@ LEVELS = ["easy", "medium", "hard", "expert"]
 
 def plain(reviews):
     """Lichess's formula as it is: the loss in pp, not relative to the chance."""
-    relative = ref.relative
+    relative, floor = ref.relative, ref.FLOOR
     ref.relative = lambda loss, chance: loss
+    ref.FLOOR = 0
     try:
-        return ref.game(reviews)["accuracy"]
+        return ref.game(moves(reviews))["accuracy"]
     finally:
-        ref.relative = relative
+        ref.relative, ref.FLOOR = relative, floor
+
+
+def in_setup(r):
+    return r["turn"] < 8 and r["state"] < 16 and r["played"]["kind"] in ("build_settlement", "build_road")
+
+
+def moves(reviews):
+    """The decisions after the setup."""
+    return [r for r in reviews if not in_setup(r)]
+
+
+def without_opening(reviews):
+    """Ours on the decisions after the setup; None for a player already out of the game by then."""
+    return ref.game(moves(reviews))["accuracy"] if any(r["best_value"] >= ref.FLOOR for r in moves(reviews)) else None
 
 
 def ours(reviews):
-    return ref.game(reviews)["accuracy"]
+    """What the page shows: the two opening settlements and every decision after them."""
+    return ref.game([r for r in reviews if not in_setup(r) or r["played"]["kind"] == "build_settlement"])["accuracy"]
 
 
 def main(reviews_path, records_dir):
@@ -62,11 +78,14 @@ def main(reviews_path, records_dir):
     for reviews in players.values():
         reviews.sort(key=lambda r: r["state"])
 
-    for name, formula in [("lichess as is", plain), ("relative loss", ours)]:
+    for name, formula in [("lichess as is", plain), ("ours, without the opening", without_opening), ("ours", ours)]:
         rows = []
         for (game, seat, level), reviews in players.items():
             winner, points = results[game]
-            rows.append(dict(game=game, level=level, accuracy=formula(reviews), points=points[seat], won=winner == seat))
+            accuracy = formula(reviews)
+            if accuracy is None:
+                continue
+            rows.append(dict(game=game, level=level, accuracy=accuracy, points=points[seat], won=winner == seat))
         print(name)
         for level in LEVELS:
             xs = [r["accuracy"] for r in rows if r["level"] == level]

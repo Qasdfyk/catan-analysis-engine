@@ -46,12 +46,9 @@ if (decisions.failed) {
   process.exit(1);
 }
 const t0 = performance.now();
-// FNV-1a over every review's JSON text, as tools/review.cpp folds it. The
-// text is the module's own (nlohmann::json::dump), so both sides hash the
-// same bytes; the reviews are ASCII.
 let checksum = 0xcbf29ce484222325n;
 let playouts = 0;
-const grades = {};
+const texts = [];
 for (let k = 0; k < decisions.length; k++) {
   const text = replay.reviewMove(seat, k, seed, first, finalists, confirm);
   const r = JSON.parse(text);
@@ -60,10 +57,20 @@ for (let k = 0; k < decisions.length; k++) {
     process.exit(1);
   }
   playouts += r.playouts;
-  grades[r.grade] = (grades[r.grade] ?? 0) + 1;
-  for (let i = 0; i < text.length; i++) {
-    checksum = BigInt.asUintN(64, (checksum ^ BigInt(text.charCodeAt(i))) * 0x100000001b3n);
-  }
+  texts.push(text);
+}
+// The turns are settled over the whole game, as the page and the tool do.
+// FNV-1a over every review's JSON text, as tools/review.cpp folds it. The
+// text is the module's own (nlohmann::json::dump), so both sides hash the
+// same bytes; the reviews are ASCII, with no brace inside a string.
+const settled = engine.settleReviews(`[${texts.join(',')}]`);
+const grades = {};
+for (const r of JSON.parse(settled)) grades[r.grade] = (grades[r.grade] ?? 0) + 1;
+let depth = 0;
+for (const c of settled.slice(1, -1)) {
+  if (c === '{') depth++;
+  if (depth > 0) checksum = BigInt.asUintN(64, (checksum ^ BigInt(c.charCodeAt(0))) * 0x100000001b3n);
+  if (c === '}') depth--;
 }
 const seconds = (performance.now() - t0) / 1000;
 replay.delete();

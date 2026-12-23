@@ -32,7 +32,12 @@ double deviation(std::span<const double> xs) {
 
 }  // namespace
 
-std::optional<GameAccuracy> game_accuracy(std::span<const MoveReview> reviews) {
+std::optional<GameAccuracy> game_accuracy(std::span<const MoveReview> all_reviews) {
+  // Out of the game: nothing left to lose, so nothing to be accurate about.
+  std::vector<MoveReview> reviews;
+  for (const MoveReview& r : all_reviews) {
+    if (r.best_value >= kAccuracyFloor) reviews.push_back(r);
+  }
   const std::size_t n = reviews.size();
   if (n == 0) return std::nullopt;
 

@@ -43,8 +43,7 @@
 // visited (the availability count of ISMCTS, since a move legal in one drawn
 // state need not be in another) and P its prior. The prior is where
 // knowledge enters: the zoo bot's own move gets `zoo_prior` and the other
-// moves share the rest. In step 16 of the plan a policy network takes the
-// zoo bot's place.
+// moves share the rest.
 
 #include "catan/arena.hpp"
 #include "catan/belief.hpp"

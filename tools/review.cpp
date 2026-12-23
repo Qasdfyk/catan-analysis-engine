@@ -5,7 +5,8 @@
 //       player level ("hard" from a player named "hard 2"), the decisions,
 //       the grades, the mean loss and the accuracy (accuracy.hpp: one number
 //       per player and game, here the mean over them with a 95% interval);
-//       --out FILE writes one JSON line per decision
+//       --out FILE writes one JSON line per decision; --unsettled leaves out
+//       settle_turns, to see what it changes
 //
 //   build/release/tools/catan_review --golden golden-b.jsonl [--limit N]
 //       grades the decisions of the golden positions (set B, golden.hpp) the
@@ -46,7 +47,7 @@ constexpr std::size_t at(int i) noexcept { return static_cast<std::size_t>(i); }
 [[noreturn]] void usage(const char* argv0) {
   std::fprintf(stderr,
                "usage: %s [--seat N] [--threads N] [--first N] [--finalists N] [--confirm N] [--seed S]\n"
-               "          [--elites PATH] [--setup] [--out FILE] RECORD.json...\n"
+               "          [--elites PATH] [--setup] [--unsettled] [--out FILE] RECORD.json...\n"
                "       %s --golden FILE [--plant] [--limit N] [options above]\n",
                argv0, argv0);
   std::exit(2);
@@ -65,6 +66,7 @@ struct Job {
   bool planted = false;
   double golden_best_value = 0;
   double golden_best_var = 0;
+  bool settled = false;  // its turn has been settled (settle_turns)
 };
 
 std::vector<std::string> read_lines(const std::string& path) {
@@ -134,6 +136,9 @@ void print_summary(const std::vector<Job>& jobs, const cae::GradeThresholds& t) 
   std::map<std::string, std::map<std::string, std::vector<cae::MoveReview>>> players;
   for (const Job& j : jobs) {
     by_level[j.level].push_back(j.review);
+    // The roads of the setup are no part of the accuracy, as on the page,
+    // which reviews only its settlements.
+    if (j.decision.game.phase == cae::Phase::kSetup && j.decision.played.kind == cae::ActionKind::kBuildRoad) continue;
     players[j.level][j.game + "#" + std::to_string(j.decision.seat)].push_back(j.review);
   }
   std::printf("%-10s %8s %6s %6s %6s %6s %6s %6s %9s %11s %9s %9s\n", "level", "players", "moves", "best", "good",
@@ -224,6 +229,7 @@ int main(int argc, char** argv) {
   std::string out_path;
   std::string golden_path;
   bool plant = false;
+  bool settle = true;
   std::string elites_path = "data/elites.json";
   cae::ReviewConfig config;
   std::vector<std::string> paths;
@@ -255,6 +261,8 @@ int main(int argc, char** argv) {
       golden_path = value();
     } else if (flag == "--plant") {
       plant = true;
+    } else if (flag == "--unsettled") {
+      settle = false;
     } else if (flag == "--limit") {
       limit = std::atoi(value().c_str());
     } else if (!flag.empty() && flag[0] == '-') {
@@ -316,6 +324,23 @@ int main(int argc, char** argv) {
       });
     }
     for (std::thread& t : workers) t.join();
+    // The decisions of a player in a game, in a row, settled turn by turn.
+    if (golden_path.empty() && settle) {
+      for (std::size_t from = 0; from < jobs.size();) {
+        std::vector<std::size_t> own;
+        for (std::size_t i = from; i < jobs.size() && jobs[i].game == jobs[from].game; ++i) {
+          if (jobs[i].decision.seat == jobs[from].decision.seat && !jobs[i].settled) own.push_back(i);
+        }
+        std::vector<cae::MoveReview> theirs;
+        for (const std::size_t i : own) theirs.push_back(jobs[i].review);
+        cae::settle_turns(theirs, config.thresholds);
+        for (std::size_t k = 0; k < own.size(); ++k) {
+          jobs[own[k]].review = theirs[k];
+          jobs[own[k]].settled = true;
+        }
+        while (from < jobs.size() && jobs[from].settled) ++from;
+      }
+    }
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 
     if (!out_path.empty()) {

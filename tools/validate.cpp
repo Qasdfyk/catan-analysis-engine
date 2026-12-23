@@ -2,7 +2,7 @@
 //
 // Set A (docs/arena.md) is a fixed set of positions from native zoo
 // self-play with known outcomes. Anything that estimates chances to win, the
-// Monte Carlo of today or a value network later, is scored on it with the
+// Monte Carlo of winrate.hpp or a faster model, is scored on it with the
 // same calibration table and Brier score. The set never goes into training.
 //
 //   make      plays zoo games and writes positions, one game per line (JSON)
@@ -25,7 +25,7 @@
 // over the seats of one position). Each seat gets a score w . x from a few
 // features of what is on the table; its chance is exp(score) over the sum of
 // exp(score) of all seats, so the chances add up to 1. Fitted by Newton's
-// method on the log-likelihood of the winners. A value network has to beat it
+// method on the log-likelihood of the winners. Any other model has to beat it
 // clearly on set A, or it learned nothing a few numbers do not already tell.
 
 #include "catan/calibration.hpp"

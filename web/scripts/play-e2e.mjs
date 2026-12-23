@@ -4,7 +4,8 @@
 //   node scripts/play-e2e.mjs [normal|hard]    one level only
 //
 // Serves web/dist itself; BASE_URL tests another address instead (the live
-// page, a dev server). Uses the Playwright of catan-project's e2e folder next
+// page, a dev server). The normal game is played on a phone's screen, the hard
+// one on a desktop's. Uses the Playwright of catan-project's e2e folder next
 // to this repo. Fails on any console error: a refused move of a bot is one.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -33,7 +34,7 @@ try {
 }
 
 async function playGame(level) {
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const page = await (await browser.newContext({ viewport: level === 'normal' ? { width: 390, height: 844 } : { width: 1440, height: 900 } })).newPage();
   const problems = [];
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   page.on('pageerror', (e) => problems.push(e.message));
@@ -50,7 +51,9 @@ async function playGame(level) {
   async function target(kind) {
     const targets = await page.locator(`[data-target^="${kind}"]`).all();
     if (targets.length === 0) return false;
-    const box = await pick(targets).boundingBox();
+    const spot = pick(targets);
+    await spot.scrollIntoViewIfNeeded({ timeout: 1000 });
+    const box = await spot.boundingBox();
     if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     return true;
   }
@@ -100,6 +103,7 @@ async function playGame(level) {
       throw e;
     });
     await page.waitForTimeout(acted ? 15 : 40);
+    if (steps === 250) await shot('play-middle');
     if (++steps === 300 && !reloaded) {
       reloaded = true;
       const turn = await page.locator('.points').allTextContents();
@@ -115,7 +119,13 @@ async function playGame(level) {
 
   await over.getByRole('button', { name: 'Review this game' }).click();
   await page.getByText('Your game').first().waitFor();
-  await page.getByText('accuracy').first().waitFor({ timeout: 120_000 });
+  // Every decision graded: the caption under the score turns from the count into its name
+  await page.locator('.summary-score').getByText('accuracy', { exact: true }).waitFor({ timeout: 240_000 });
+  assert.match((await page.locator('.summary-accuracy').textContent()) ?? '', /^\d+$/);
+  await page.locator('.summary-costly button').first().click();
+  await page.locator('.move-card').getByText('to win').first().waitFor();
+  const { width } = page.viewportSize();
+  assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= width, 'the review is wider than the screen');
   await shot('play-review');
   assert.deepEqual(problems, []);
   console.log(`${level}: played, reloaded and reviewed without an error.`);

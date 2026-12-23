@@ -10,6 +10,7 @@ interface Case {
   name: string;
   reviews: { best_value: number; played_value: number; loss: number }[];
   accuracy: number;
+  decisions: number;
   weighted: number;
   harmonic: number;
 }
@@ -40,7 +41,7 @@ describe('accuracy', () => {
   it.each(cases.map((c) => [c.name, c] as const))('matches the lichess port: %s', (_, c) => {
     const g = gameAccuracy(c.reviews);
     expect(g).not.toBeNull();
-    expect(g!.decisions).toBe(c.reviews.length);
+    expect(g!.decisions).toBe(c.decisions);
     expect(g!.accuracy).toBeCloseTo(c.accuracy, 9);
     expect(g!.weighted).toBeCloseTo(c.weighted, 9);
     expect(g!.harmonic).toBeCloseTo(c.harmonic, 9);
