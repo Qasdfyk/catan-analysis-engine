@@ -1,0 +1,8 @@
+/* What the play page adds to the game's own stylesheet. */
+.levels { display: grid; gap: 8px; }
+.level { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.level:has(:checked) { border-color: var(--accent); background: var(--surface-2); }
+.level input { width: auto; margin-top: 4px; accent-color: var(--accent); }
+.level span span { display: block; }
+.leave { display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; font-size: 14px; }
+.topbar .link { white-space: nowrap; }

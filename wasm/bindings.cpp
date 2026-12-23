@@ -33,6 +33,13 @@
 // own seed, as catan_mcts --workers does), and the page merges the parts of
 // its Web Workers at the root. Playouts seat the elites of setElites().
 //
+// Bots at a table (expert.hpp): tableMove(record, human, iterations, ms,
+// seed) answers with the next move of a bot in a running game, from its
+// record so far: {"seat", "action", "payload"} in the platform's form, or
+// null while the table waits for the person in seat `human`. 0 iterations is
+// the hard bot, more is the searching expert. One thread: a page runs it in a
+// Web Worker.
+//
 // Move review (review.hpp): reviewDecisionsJson(seat) lists the decisions of
 // that seat the review grades; reviewMove(seat, k, seed, first, finalists, confirm) grades decision k
 // (the page passes catan_review's budget: 32 playouts a move to start, 2
@@ -40,6 +47,7 @@
 // decisions, so the move list fills in decision by decision.
 
 #include "catan/elites.hpp"
+#include "catan/expert.hpp"
 #include "catan/mcts.hpp"
 #include "catan/random_player.hpp"
 #include "catan/record.hpp"
@@ -300,6 +308,33 @@ std::string play_games(int games, int players, double seed_number, bool zoo) {
 std::string selfplay(int games, int players, double seed) { return play_games(games, players, seed, false); }
 std::string zooSelfplay(int games, int players, double seed) { return play_games(games, players, seed, true); }
 
+// The next move of a bot, or null (see the top of the file).
+std::string tableMove(const std::string& record_text, int human, int iterations, int milliseconds, double seed) {
+  try {
+    const cae::TablePosition position = cae::table_from_record(nlohmann::json::parse(record_text));
+    cae::ExpertSettings settings;
+    settings.threads = 1;
+    settings.search.iterations = iterations;
+    settings.time_limit = std::chrono::milliseconds(milliseconds);
+    const auto start = static_cast<std::uint64_t>(seed);
+    for (int k = 0; k < position.game.player_count; ++k) {
+      // From the current player on, so discards and answers go round the table.
+      const int seat = (position.game.current + k) % position.game.player_count;
+      if (seat == human) continue;
+      const std::optional<cae::Action> move =
+          iterations > 0 ? cae::expert_move(position, seat, elites(), settings, start).action
+                         : cae::zoo_decide(position.game, seat, settings.self, position.memory);
+      if (!move) continue;
+      nlohmann::json out = cae::event_from_action(*move);
+      out["seat"] = seat;
+      return out.dump();
+    }
+    return "null";
+  } catch (const std::exception& e) {
+    return nlohmann::json{{"failed", e.what()}}.dump();
+  }
+}
+
 }  // namespace
 
 EMSCRIPTEN_BINDINGS(catan_engine) {
@@ -320,6 +355,7 @@ EMSCRIPTEN_BINDINGS(catan_engine) {
       .function("reviewMove", &Replay::reviewMove);
   emscripten::function("topologyJson", &topologyJson);
   emscripten::function("setElites", &setElites);
+  emscripten::function("tableMove", &tableMove);
   emscripten::function("selfplay", &selfplay);
   emscripten::function("zooSelfplay", &zooSelfplay);
 }

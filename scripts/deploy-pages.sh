@@ -29,6 +29,7 @@ fi
 
 cmake --preset wasm
 cmake --build --preset wasm -j"$(nproc)"
+scripts/build-table.sh
 (cd web && npm ci && npm run build)
 # Without it Pages runs Jekyll, which skips files starting with "_".
 touch web/dist/.nojekyll

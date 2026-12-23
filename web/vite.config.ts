@@ -25,6 +25,16 @@ export default defineConfig({
   // The dev server only serves files under these folders.
   // ../data: the MAP-Elites archive the setup review bundles.
   server: { fs: { allow: ['.', '../data', platform] } },
+  // Two pages: the site, and the game, which brings catan-project's own
+  // stylesheet and would clash with the site's on one page.
+  build: {
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        play: fileURLToPath(new URL('./play.html', import.meta.url)),
+      },
+    },
+  },
   worker: { format: 'es' },
   test: { environment: 'node' },
 });

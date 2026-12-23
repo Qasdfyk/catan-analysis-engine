@@ -72,7 +72,7 @@ ExpertMove expert_move(const TablePosition& position, int seat, std::span<const 
   const Game& game = position.game;
   if (game.game_over || seat < 0 || seat >= game.player_count) return finish();
 
-  const ZooBot self = hard_bot();
+  const ZooBot& self = settings.self;
   std::optional<Action> zoo_move = zoo_decide(game, seat, self, position.memory);
   if (!settings.search.trades && zoo_move && zoo_move->kind == ActionKind::kRespondTrade) zoo_move->accept = false;
   if (!zoo_move) return finish();  // nothing to do now

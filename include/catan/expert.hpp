@@ -55,6 +55,9 @@ struct TablePosition {
 void apply_record_event(TablePosition& position, const nlohmann::json& event);
 
 struct ExpertSettings {
+  // The seat's own bot: what it does without a search (answers, offers,
+  // discards), and how it plays on in its playouts.
+  ZooBot self = table_bot();
   MctsSettings search;  // search.iterations: playouts in all, over every thread
   int threads = 4;      // root parallelization (merge_searches)
   // Time for one searched move; zero means none, and then the move depends
@@ -71,7 +74,7 @@ struct ExpertMove {
   double milliseconds = 0;
 };
 
-// The move of `seat` in `position`. The seat's own bot is the hard bot (in
+// The move of `seat` in `position`. The seat's own bot is `settings.self` (in
 // what it does not search and in its playouts), the others are drawn from
 // `opponents` (empty: hard). The streams depend on `seed`, the number of
 // events and the seat, so asking twice about the same moment without a

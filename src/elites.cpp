@@ -97,6 +97,8 @@ ZooBot zoo_bot_named(std::string name, const std::string& elites_path) {
   ZooBot bot;
   if (name == "hard") {
     bot = hard_bot();
+  } else if (name == "table") {
+    bot = table_bot();
   } else if (name.rfind("elite:", 0) == 0) {
     const auto elites = load_elites(elites_path);
     const auto n = std::stoul(name.substr(6));

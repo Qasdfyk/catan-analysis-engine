@@ -196,8 +196,16 @@ else
     echo "web viewer: ../catan-project/frontend/src not found; the viewer draws catan-project's board" >&2
     exit 1
   fi
+  step "play page: the rules of catan-project's server as WebAssembly"
+  scripts/build-table.sh
   step "web viewer: install, typecheck, test, build"
   (cd web && npm ci --no-audit --no-fund && npm test && npm run build)
+  if [ -d ../catan-project/e2e/node_modules/playwright ] || [ -d ../catan-project/e2e/node_modules/@playwright ]; then
+    step "play page: a whole game against each level in a browser, then its review"
+    (cd web && node scripts/play-e2e.mjs)
+  else
+    step "play page: no Playwright in ../catan-project/e2e (npm ci there), skipped"
+  fi
 fi
 
 echo

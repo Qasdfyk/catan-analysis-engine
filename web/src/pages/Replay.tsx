@@ -16,6 +16,7 @@ import { EXAMPLES, exampleRecord } from '../engine';
 import { expectsHandoff, receiveFromOpener } from '../handoff';
 import { useOpenGame, usePlayback } from '../hooks';
 import { reviewSeat, turnStart } from '../nav';
+import { expectsPlayed, finishedGame } from '../play/saved';
 import { seatName } from '../components/GamePanels';
 
 const SPEEDS = [0.5, 1, 2, 4];
@@ -55,6 +56,11 @@ export function Replay() {
         (text) => setSource((s) => s ?? { text, label: EXAMPLES[0].label }),
         (e) => setMessage(`Cannot load the example game: ${e.message}`),
       );
+    const played = expectsPlayed(location.hash) ? finishedGame() : null;
+    if (played) {
+      setSource({ text: played, label: 'Your game', seat: 0 });
+      return;
+    }
     if (!expectsHandoff(location.hash)) {
       void showExample();
       return;

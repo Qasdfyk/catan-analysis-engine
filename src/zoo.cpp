@@ -538,6 +538,19 @@ class Plan {
   }
 
   // lookAhead: the road leading to the best free corner within two more roads.
+  // leads_somewhere: a free corner is within two more roads of one of these.
+  [[nodiscard]] bool leads_somewhere(const EdgeList& options) const {
+    for (auto e : options) {
+      for (auto end : kTopology.edge_nodes[at(e)]) {
+        const auto dist = distances(bit(end), 2);
+        for (int n = 0; n < kNodeCount; ++n) {
+          if (dist[at(n)] >= 0 && free(n)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   [[nodiscard]] int look_ahead(const EdgeList& options) const {
     int best = options[0];
     double best_value = -1;
@@ -612,6 +625,8 @@ class Plan {
   [[nodiscard]] bool embargoed(int seat) const {
     return leads(seat) || points(seat) + 2 >= victory_points() || points(seat) > points(seat_);
   }
+
+  [[nodiscard]] int discard_limit() const { return g_.settings.discard_limit > 0 ? g_.settings.discard_limit : 7; }
 
   // threat: an opponent by points, most of all the leader and anyone close
   // to winning.
@@ -702,6 +717,9 @@ std::optional<Action> Plan::hard_answer() {
     const int before = missing(goal_cost_, hand_);
     const int then = missing(goal_cost_, after);
     accept = then < before || (t_.neutral && then == before);
+    if (t_.manners && then == before && total(offer.give) > total(offer.get)) {
+      accept = total(after) <= discard_limit();
+    }
   }
   Action a = build(ActionKind::kRespondTrade);
   a.accept = accept;
@@ -747,6 +765,11 @@ std::optional<Action> Plan::follow_offer() {
     }
     for (int s = 0; s < kMaxPlayers; ++s) {
       if ((left >> s & 1U) != 0) order[at(n++)] = s;
+    }
+    if (t_.manners) {
+      std::stable_sort(order.begin(), order.begin() + n, [&](int a, int b) { return threat(a) < threat(b); });
+      n = std::min(n, 1);
+      if (n == 1 && points(order[0]) + 2 >= victory_points()) n = 0;
     }
     for (int i = 0; i < n; ++i) {
       if (t_.embargo < 2 || !embargoed(order[at(i)])) return build(ActionKind::kConfirmTrade, order[at(i)]);
@@ -817,6 +840,16 @@ std::optional<Action> Plan::trade() {
   });
 
   // offers: true for the hard level and every zoo bot (strategy.go)
+  // refused: nobody took this offer lately (manners)
+  const auto refused = [&](int give, int want) {
+    for (const TableMemory::Unmet& u : memory_.unmet[at(seat_)]) {
+      if (u.turn >= 0 && u.give == give && u.get == want &&
+          g_.turn_number - u.turn <= kOfferPause * g_.player_count) {
+        return true;
+      }
+    }
+    return false;
+  };
   int offer_count = 0;
   int chosen_give = -1;
   int chosen_want = -1;
@@ -826,7 +859,13 @@ std::optional<Action> Plan::trade() {
     if (kCardsOfEach - g_.bank_count(res(want)) - hand_[at(want)] < 2) continue;
     for (const int give : spare) {
       if (hand_[at(give)] - cost[at(give)] >= 1 && rate_[at(give)] > 2) {
-        if (offer_count == memory_.offers_made) {
+        if (t_.manners) {
+          // The first offer not refused lately, whatever was asked before it.
+          if (chosen_give >= 0 || refused(give, want)) continue;
+          chosen_give = give;
+          chosen_want = want;
+          offer_count = memory_.offers_made;
+        } else if (offer_count == memory_.offers_made) {
           chosen_give = give;
           chosen_want = want;
         }
@@ -860,7 +899,7 @@ std::optional<Action> Plan::shed(const EdgeList& roads) {
   if (g_.can_buy_dev_card(seat_)) return build(ActionKind::kBuyDevCard);
   if (!roads.empty()) {
     if (const int e = road_toward(roads); e >= 0) return build(ActionKind::kBuildRoad, e);
-    return build(ActionKind::kBuildRoad, look_ahead(roads));
+    if (!t_.manners || leads_somewhere(roads)) return build(ActionKind::kBuildRoad, look_ahead(roads));
   }
   return std::nullopt;
 }
@@ -886,8 +925,7 @@ std::optional<Action> Plan::hard_main() {
     return build(ActionKind::kBuyDevCard);
   }
   if (auto t = trade()) return t;
-  const int limit = g_.settings.discard_limit > 0 ? g_.settings.discard_limit : 7;
-  if (total(hand_) > limit) {
+  if (total(hand_) > discard_limit()) {
     if (auto spend = shed(roads)) return spend;
   }
   return build(ActionKind::kEndTurn);
@@ -1142,6 +1180,12 @@ ZooBot make_zoo_bot(Archetype a, Personality p, std::uint64_t seed) {
 
 ZooBot hard_bot() { return make_zoo_bot(Archetype::kBalanced, Personality::kFair, 0); }
 
+ZooBot table_bot() {
+  ZooBot bot = hard_bot();
+  bot.trading.manners = true;
+  return bot;
+}
+
 ZooBot random_zoo_bot(Rng& rng) {
   const auto a = static_cast<Archetype>(rng.below(kArchetypeCount));
   const auto p = static_cast<Personality>(rng.below(kPersonalityCount));
@@ -1160,9 +1204,24 @@ void TableMemory::sync(const Game& game) noexcept {
 }
 
 void TableMemory::record(int seat, const Action& action) noexcept {
+  auto& mine = unmet[at(seat)];
   if (action.kind == ActionKind::kOfferTrade) {
     ++offers_made;
     accepted_count = 0;
+    const auto single = [](const Cards& cards) {
+      int only = -1;
+      for (int r = 0; r < kResourceCount; ++r) {
+        if (cards[at(r)] == 0) continue;
+        if (only >= 0 || cards[at(r)] > 1) return std::int8_t{-1};
+        only = r;
+      }
+      return static_cast<std::int8_t>(only);
+    };
+    std::rotate(mine.begin(), mine.begin() + 1, mine.end());
+    mine.back() = {static_cast<std::int16_t>(turn), single(action.give), single(action.get)};
+  } else if (action.kind == ActionKind::kConfirmTrade) {
+    std::rotate(mine.rbegin(), mine.rbegin() + 1, mine.rend());
+    mine.front() = {};
   } else if (action.kind == ActionKind::kRespondTrade) {
     // Answering again moves a player to the end, as respond_to_trade() in
     // game.py removes the old answer and appends the new one.
